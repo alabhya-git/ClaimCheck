@@ -115,11 +115,13 @@ python -m eval.run_eval --pack dev --url http://localhost:8000 --token $CLAIMCHE
 
 51 cases across 17 families, each as a text PDF and a scan, with the expected outcome computed from the seed CSVs. `eval/` has its own layouts and scan maker and shares no code with `app/`. The **sealed pack** (its own layout and seed) is meant to be run once against the deployed URL and published to `/eval` with `--pack sealed --publish`. It has not been run.
 
-## Deploy (Render and Neon)
+## Deploy (Railway and Neon)
 
-1. Create a Neon Postgres database and copy its connection string.
-2. Create a Render web service from this repo (Docker; `render.yaml` is included). Set `DATABASE_URL`, `ANTHROPIC_API_KEY` and `CLAIMCHECK_ADMIN_TOKEN`. Use a paid instance for the review window, since free instances sleep after 15 minutes.
+1. Create a Neon Postgres database and copy its **direct** connection string (connection pooling off). Put it in the same region as the app.
+2. Create a Railway service from this repo. `railway.json` builds the Dockerfile, health-checks `/healthz` and keeps the service awake. Set `DATABASE_URL`, `ANTHROPIC_API_KEY` and `CLAIMCHECK_ADMIN_TOKEN`, then generate a public domain.
 3. Set a spend cap in the Anthropic console. Built-in limits: 10 MB, 5 pages, 30 runs an hour per IP.
 4. Optionally run `python -m tools.seed_runs` against the production database to fill the history.
+
+`render.yaml` is kept for Render, which works the same way.
 
 See `ASSUMPTIONS.md` for what is documented practice and what is invented for this case study, and `DEMO.md` for a five-minute walkthrough.
