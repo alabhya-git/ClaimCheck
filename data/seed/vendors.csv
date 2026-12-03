@@ -1,0 +1,8 @@
+id,name,aliases,tax_id,terms_days,status,email,address,prefix
+V001,Brightline Fasteners,Brightline Fasteners Inc|Brightline Fastener Co,31-4471902,30,approved,ar@brightline-fasteners.example,"2200 Foundry Rd, Toledo, OH 43607",BF
+V002,Northgate Packaging,Northgate Packaging LLC|Northgate Pkg,27-8830144,30,approved,billing@northgate-pack.example,"18 Harbor Way, Erie, PA 16507",NP
+V003,Calder Hydraulic Supply,Calder Hydraulics|Calder Hydraulic Supply Co,36-1005821,30,approved,ar@calder-hydraulic.example,"905 Mill St, Fort Wayne, IN 46802",CH
+V004,Tessmer Industrial Supply,Tessmer Industrial|Tessmer Supply,38-5587013,30,approved,invoices@tessmer-supply.example,"41 Commerce Pkwy, Lansing, MI 48906",TI
+V005,Orrin Tool & Die,Orrin Tool and Die|Orrin Tool & Die Co,34-7718250,45,approved,accounts@orrin-tool.example,"77 Lathe Ave, Akron, OH 44308",OTD
+V006,Pellham Metals,Pellham Metal Works,35-6620019,30,inactive,ar@pellham-metals.example,"300 Ore Dock Rd, Ashtabula, OH 44004",PM
+V007,Larkspur Safety Co,Larkspur Safety|Larkspur Safety Company,39-2214786,30,approved,billing@larkspur-safety.example,"9 Signal Hill Rd, Muncie, IN 47303",LS

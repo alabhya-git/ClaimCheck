@@ -1,0 +1,69 @@
+{% macro mark() -%}
+<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="5.6" width="7.4" height="4.8" rx="1.3" fill="#9a9a9a"/><rect x="9" y="5.6" width="3.2" height="4.8" rx="1.1" fill="#3d7bff"/><rect x="12.8" y="5.6" width="2.2" height="4.8" rx="1.1" fill="#ff5a5f"/><path d="M12.5 2.6v10.8" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/></svg>
+{%- endmacro %}
+
+{% macro disp_chip(d, code=None) -%}
+{%- if d == 'PAY' %}<span class="tag pay">Pay</span>
+{%- elif d == 'HOLD' %}<span class="tag hold">Hold</span>
+{%- elif d == 'RETURN' %}<span class="tag ret">Return</span>
+{%- else %}<span class="tag">{{ d or '—' }}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro status_chip(run) -%}
+{%- if run.status == 'done' %}{{ disp_chip(run.disposition) }}
+{%- elif run.status == 'error' %}<span class="tag err">Stopped</span>
+{%- else %}<span class="tag run">Running</span>{% endif -%}
+{%- endmacro %}
+
+{% macro res_icon(r) -%}
+<span class="res {{ r }}">{% if r == 'pass' %}<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 5.2 4.2 7.3 8 3"/></svg>{% elif r == 'fail' %}<svg viewBox="0 0 10 10" stroke="currentColor" stroke-width="2"><path d="M3 3l4 4M7 3 3 7"/></svg>{% elif r == 'info' %}<svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="3" r="1"/><rect x="4.2" y="4.6" width="1.6" height="3.6" rx=".6"/></svg>{% else %}<svg viewBox="0 0 10 10" fill="currentColor"><rect x="4.2" y="2" width="1.6" height="4" rx=".6"/><circle cx="5" cy="7.8" r="1"/></svg>{% endif %}</span>
+{%- endmacro %}
+
+{#
+  The ledger bar. Domain is the larger of ordered, received and everything claimed,
+  so a claim that spills past the order is drawn past the order's end mark.
+#}
+{% macro lbar(o, r, b, p, c=0, three_way=true, over_lbl='', ahead_lbl='', anim=true, claim_lbl='', uom='', fit_lbl='') -%}
+{%- set o = (o or 0)|float -%}
+{%- set r = (r if r is not none else o)|float -%}
+{%- set b = (b or 0)|float -%}
+{%- set p = (p or 0)|float -%}
+{%- set c = (c or 0)|float -%}
+{%- set cap = ([o, r]|min) if three_way else o -%}
+{%- set used = b + p -%}
+{%- set end = used + c -%}
+{%- set dom = [o, (r if three_way else 0), end, 1]|max -%}
+{%- set inr = [0, ([end, cap]|min) - used]|max -%}
+{%- set ahead_from = [used, cap]|max -%}
+{%- set ahead = ([0, ([end, o]|min) - ahead_from]|max) if (three_way and r < o) else 0 -%}
+{%- set over_from = [o, used]|max -%}
+{%- set over = [0, end - over_from]|max -%}
+{%- set open_w = [0, cap - used]|max -%}
+{%- set has_flag = (over > 0 and over_lbl) or (ahead > 0 and ahead_lbl) or (fit_lbl and inr > 0) -%}
+{%- set show_recv = three_way and r != o -%}
+{%- set op = o / dom * 100 -%}
+{%- set rp = r / dom * 100 -%}
+<div class="lbar{{ ' anim' if anim and c > 0 }}{{ ' has-flag' if has_flag }}{{ ' has-recv' if show_recv }}" data-lbar>
+  <div class="lbar-track">
+    <div class="lbar-order" style="width:{{ op|round(3) }}%"></div>
+    {%- if b > 0 %}<div class="lbar-seg billed" style="left:0;width:{{ (b / dom * 100)|round(3) }}%" title="Billed {{ b|num }}"><span class="lbl">billed {{ b|num }}</span></div>{% endif %}
+    {%- if p > 0 %}<div class="lbar-seg pending" style="left:{{ (b / dom * 100)|round(3) }}%;width:{{ (p / dom * 100)|round(3) }}%" title="Pending on held invoices {{ p|num }}"></div>{% endif %}
+    {%- if open_w > 0 %}<div class="lbar-seg open" style="left:{{ (used / dom * 100)|round(3) }}%;width:{{ (open_w / dom * 100)|round(3) }}%" title="Open {{ open_w|num }}"><span class="lbl">{% if c == 0 %}open {{ open_w|num }}{% endif %}</span></div>{% endif %}
+    {%- if inr > 0 %}<div class="lbar-seg claim" style="left:{{ (used / dom * 100)|round(3) }}%;width:{{ (inr / dom * 100)|round(3) }}%" title="This invoice {{ c|num }}"><span class="lbl">{{ claim_lbl or ('this ' ~ (c|num)) }}</span></div>{% endif %}
+    {%- if ahead > 0 %}<div class="lbar-seg ahead" style="left:{{ (ahead_from / dom * 100)|round(3) }}%;width:{{ (ahead / dom * 100)|round(3) }}%" title="Ahead of receipt {{ ahead|num }}"></div>{% endif %}
+    {%- if over > 0 %}<div class="lbar-seg over" style="left:{{ (over_from / dom * 100)|round(3) }}%;width:{{ (over / dom * 100)|round(3) }}%" title="Over order {{ over|num }}"></div>{% endif %}
+    <div class="lbar-mark{{ ' end' if op > 78 else (' start' if op < 12 else '') }}" style="left:{{ op|round(3) }}%"><span>ordered {{ o|num }}{{ ' ' ~ uom if uom }}</span></div>
+    {%- if show_recv %}<div class="lbar-mark recv{{ ' end' if rp > 78 else (' start' if rp < 12 else '') }}" style="left:{{ rp|round(3) }}%"><span>received {{ r|num }}</span></div>{% endif %}
+    {%- if over > 0 and over_lbl %}{% set fp = (over_from + over / 2) / dom * 100 %}<div class="lbar-flag{{ ' end' if fp > 70 }}" style="left:{{ fp|round(3) }}%">{{ over_lbl }}</div>
+    {%- elif ahead > 0 and ahead_lbl %}{% set fp = (ahead_from + ahead / 2) / dom * 100 %}<div class="lbar-flag ahead{{ ' end' if fp > 70 }}" style="left:{{ fp|round(3) }}%">{{ ahead_lbl }}</div>
+    {%- elif fit_lbl and inr > 0 %}{% set fp = (used + inr / 2) / dom * 100 %}<div class="lbar-flag fit{{ ' end' if fp > 70 }}" style="left:{{ fp|round(3) }}%">{{ fit_lbl }}</div>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro legend(claim=false, recv=false) -%}
+<div class="legend"><span><i class="billed"></i>Billed</span><span><i class="pending"></i>Pending (held)</span><span><i class="open"></i>Open</span>
+{%- if claim %}<span><i class="claim"></i>This invoice</span><span><i class="ahead"></i>Ahead of receipt</span><span><i class="over"></i>Over order</span>{% endif %}
+{%- if recv %}<span><i class="recv"></i>Received</span>{% endif %}<span><i class="ord"></i>Ordered</span></div>
+{%- endmacro %}
+

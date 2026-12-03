@@ -1,0 +1,18 @@
+# Render blueprint. The database lives on Neon (set DATABASE_URL); Render's free
+# Postgres expires after 30 days and free web services sleep after 15 minutes,
+# so use a paid instance for the review window.
+services:
+  - type: web
+    name: claimcheck
+    runtime: docker
+    plan: starter
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CLAIMCHECK_ADMIN_TOKEN
+        generateValue: true
+      - key: CLAIMCHECK_RUNS_PER_HOUR
+        value: "30"

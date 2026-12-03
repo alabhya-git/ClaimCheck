@@ -1,0 +1,5 @@
+number,vendor_id,invoice_date,due_date,po_number,line_no,description,qty,unit_price,subtotal,tax,freight,total,status
+BF-20391,V001,2026-10-15,2026-11-14,PO-4471,1,HEX BOLT M8X40 ZP (100),400,4.20,1680.00,138.60,0.00,1818.60,paid
+BF-20417,V001,2026-10-29,2026-11-28,PO-4471,1,HEX BOLT M8X40 ZP (100),400,4.20,1680.00,138.60,0.00,1818.60,approved
+CH-10058,V003,2026-10-21,2026-11-20,PO-4388,1,"Hose assy 1/2"" x 36"" JIC fem",150,31.00,4650.00,383.63,0.00,5033.63,approved
+TI-55710,V004,2026-10-01,2026-10-31,PO-4460,1,Nitrile exam gloves L 100/bx,40,12.90,516.00,42.57,0.00,558.57,paid

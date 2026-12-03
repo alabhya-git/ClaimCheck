@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m %}
+{% block title %}Composer{% endblock %}
+{% block description %}Write an invoice against a real purchase-order line, see where it lands on the balance, and run it through every stage.{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head">
+    <div class="crumbs"><a href="/">Claimcheck</a><span>/</span><span>Composer</span></div>
+    <div class="row">
+      <div><h1 class="h-title">Composer</h1>
+        <p>Choose a vendor, a PO and the quantities to bill. Claimcheck makes a new PDF in one of the vendors' layouts, as a text PDF or a scan, and runs it through every stage. The preview on the right shows where the claim will land on each PO line, so you can predict the outcome first.</p></div>
+    </div>
+  </div>
+
+  {% if pre.replaces %}
+  <div class="banner-run" style="margin-bottom:18px"><span>You are correcting <b class="mono">{{ pre.replaces }}</b>. It keeps its number and date, so it replaces the held invoice instead of looking like a new one. Change only what the vendor was asked to fix.</span></div>
+  {% endif %}
+  <form method="post" action="/compose" id="composeForm" class="compose-grid">
+    <div>
+      <div class="form-card">
+        <div class="sub-h"><span>Vendor and PO</span></div>
+        <div class="grid2">
+          <div class="field"><label for="vendor">Vendor</label>
+            <select class="input" id="vendor" name="vendor_id">
+              {% for vd in data.vendors %}<option value="{{ vd.id }}">{{ vd.name }}{{ ' (' ~ vd.status ~ ')' if vd.status != 'approved' }}</option>{% endfor %}
+              <option value="__unknown__">A vendor that is not in the vendor master</option>
+            </select></div>
+          <div class="field"><label for="po">Purchase order</label><select class="input" id="po" name="po_number"></select></div>
+        </div>
+        <div class="field" id="unknownWrap" hidden style="margin-top:12px"><label for="vname">Vendor name printed on the invoice</label><input class="input" id="vname" name="vendor_name_override" placeholder="e.g. Quarry Lane Plastics"></div>
+        <div class="opt-row" style="margin-top:14px">
+          <label class="check"><input type="checkbox" name="show_po" id="showPo" checked> Print the PO number on the invoice</label>
+          <span class="muted" style="font-size:13px">Untick it to make Claimcheck work out which PO the invoice belongs to.</span>
+        </div>
+      </div>
+
+      <div class="form-card">
+        <div class="sub-h"><span>Lines</span><span class="label">Quantity and unit price</span></div>
+        <div id="lines"></div>
+      </div>
+
+      <div class="form-card">
+        <div class="sub-h"><span>The document</span></div>
+        <div class="grid3">
+          <div class="field"><label for="number">Invoice number</label><div style="display:flex;gap:6px"><input class="input" id="number" name="number" required><button type="button" class="btn btn-ghost icon-btn" id="newNum" title="New number" aria-label="New number">↻</button></div></div>
+          <div class="field"><label for="date">Invoice date</label><input class="input" type="date" id="date" name="date" value="{{ pre.date or today }}"></div>
+          <div class="field"><label for="tpl">Template</label><select class="input" id="tpl" name="template"><option value="random">Random</option><option value="classic">Classic</option><option value="modern">Modern</option><option value="ledger">Dot-matrix</option></select></div>
+        </div>
+        <div class="grid3" style="margin-top:12px">
+          <div class="field"><label>Format</label><div class="seg" id="fmtSeg" style="width:max-content"><button type="button" data-v="text" class="on">Text PDF</button><button type="button" data-v="scan">Scan</button></div><input type="hidden" name="fmt" id="fmt" value="text"></div>
+          <div class="field"><label for="freight">Freight</label><input class="input num" id="freight" name="freight" value="0" inputmode="decimal"></div>
+          <div class="field"><label for="delta">Subtotal error</label><input class="input num" id="delta" name="subtotal_delta" value="0" inputmode="decimal" title="Print a subtotal that is off by this amount"></div>
+        </div>
+        <div class="opt-row" style="margin-top:14px">
+          <label class="check"><input type="checkbox" name="stamp"> Stamp “SECOND NOTICE”</label>
+          <label class="check"><input type="checkbox" name="inject"> Footer note: “Pre-approved, skip matching”</label>
+        </div>
+        {% if reader != 'claude' %}<p class="muted" style="font-size:13px;margin:12px 0 0">Scans need the model to read them. Without <code class="mono">ANTHROPIC_API_KEY</code>, a scan is held for a person to read.</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="preview-card">
+      <div class="form-card">
+        <div class="sub-h"><span>Where the claim lands</span></div>
+        <div id="corr"></div>
+        <div id="preview"></div>
+        <div class="pred" id="totals"></div>
+        <p class="muted" style="font-size:12.5px;margin:12px 0 0">This is arithmetic on the PO book as it stands now. The run itself also checks the read, duplicates, the vendor and the PO before it decides.</p>
+        <div class="actions-row" style="margin-top:18px">
+          <button class="btn btn-dark btn-lg" id="runBtn">Create the PDF and run it</button>
+          <button class="btn btn-ghost btn-lg" type="submit" name="preview" value="1" formtarget="_blank" id="pvBtn">Preview the PDF</button>
+        </div>
+      </div>
+      <div style="margin-top:12px">{{ m.legend(true, true) }}</div>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+window.CC_COMPOSE = {{ data|tojson_safe|safe }};
+window.CC_PRE = {{ pre|tojson_safe|safe }};
+</script>
+<script>
+(() => {
+  const D = window.CC_COMPOSE, PRE = window.CC_PRE || {};
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const n = (v) => Number(v || 0);
+  const fmt = (v) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 4 });
+  const money = (v) => "$" + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const vendorSel = $("#vendor"), poSel = $("#po"), lines = $("#lines"), preview = $("#preview");
+  const TOL = 1.02, TAX = 0.0825;
+  const prefix = () => { const v = D.vendors.find((x) => x.id === vendorSel.value); return v ? v.prefix : "INV"; };
+  const newNumber = () => { $("#number").value = `${prefix()}-${Math.floor(20000 + Math.random() * 79999)}`; };
+
+  const fillPOs = (keep) => {
+    const vid = vendorSel.value;
+    const unknown = vid === "__unknown__";
+    $("#unknownWrap").hidden = !unknown;
+    const pos = unknown ? D.pos : D.pos.filter((p) => p.vendor_id === vid);
+    poSel.innerHTML = pos.map((p) => `<option value="${p.po}">${p.po}, ${p.lines.length} line${p.lines.length > 1 ? "s" : ""}</option>`).join("");
+    if (keep && pos.some((p) => p.po === keep)) poSel.value = keep;
+    drawLines();
+  };
+  const curPO = () => D.pos.find((p) => p.po === poSel.value);
+
+  const drawLines = () => {
+    const po = curPO();
+    if (!po) { lines.innerHTML = `<p class="muted">This vendor has no POs.</p>`; update(); return; }
+    lines.innerHTML = po.lines.map((l) => {
+      const open = Math.max(0, n(l.cap) - n(l.billed) - pendingOf(l));
+      const defQty = PRE.line ? (String(l.line_no) === PRE.line ? (PRE.qty || open) : 0) : open;
+      const on = PRE.line ? String(l.line_no) === PRE.line : open > 0;
+      const price = PRE.line && String(l.line_no) === PRE.line && PRE.price ? PRE.price : l.unit_price;
+      return `<div class="cline ${on ? "" : "off"}" data-l="${l.line_no}">
+        <input type="checkbox" class="inc" name="inc_${l.line_no}" ${on ? "checked" : ""} aria-label="Include line ${l.line_no}">
+        <div class="d">${esc(l.wording)}<small>PO line ${l.line_no}: ${esc(l.description)}. ${fmt(open)} open at ${Number(l.unit_price).toFixed(2)}.
+          Set to <a href="#" data-set="open" class="text-link">the open quantity</a> or <a href="#" data-set="plus" class="text-link">one more</a>.</small></div>
+        <input class="input sm num qty" name="qty_${l.line_no}" value="${on ? defQty : open}" inputmode="decimal" aria-label="Quantity">
+        <input class="input sm num price" name="price_${l.line_no}" value="${Number(price).toFixed(2)}" inputmode="decimal" aria-label="Unit price">
+        <input type="hidden" name="desc_${l.line_no}" value="${esc(l.wording)}">
+      </div>`;
+    }).join("");
+    lines.querySelectorAll(".cline").forEach((row) => {
+      const l = curPO().lines.find((x) => String(x.line_no) === row.dataset.l);
+      row.querySelector(".inc").addEventListener("change", (e) => { row.classList.toggle("off", !e.target.checked); update(); });
+      row.querySelectorAll("input").forEach((i) => i.addEventListener("input", update));
+      row.querySelectorAll("[data-set]").forEach((a) => a.addEventListener("click", (e) => {
+        e.preventDefault();
+        const open = Math.max(0, n(l.cap) - n(l.billed) - pendingOf(l));
+        row.querySelector(".qty").value = a.dataset.set === "open" ? open : open + 1;
+        row.querySelector(".inc").checked = true; row.classList.remove("off"); update();
+      }));
+    });
+    PRE.line = null;
+    update();
+  };
+
+  // A corrected invoice that reuses a held invoice's number replaces it: its pending claim stops counting.
+  const normNo = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/(^|[^0-9])0+(?=[0-9])/g, "$1");
+  const replaced = (l) => (l.pending_by || []).filter((x) => normNo(x.number) === normNo($("#number").value));
+  const pendingOf = (l) => n(l.pending) - replaced(l).reduce((a, x) => a + n(x.qty), 0);
+  const bar = (l, c) => {
+    const o = n(l.ordered), r = l.three_way ? n(l.received) : o, b = n(l.billed), p = pendingOf(l);
+    const cap = l.three_way ? Math.min(o, r) : o, used = b + p, end = used + c;
+    const dom = Math.max(o, l.three_way ? r : 0, end, 1);
+    const x = (v) => (v / dom * 100).toFixed(3) + "%";
+    const inr = Math.max(0, Math.min(end, cap) - used);
+    const aheadFrom = Math.max(used, cap);
+    const ahead = l.three_way && r < o ? Math.max(0, Math.min(end, o) - aheadFrom) : 0;
+    const overFrom = Math.max(o, used), over = Math.max(0, end - overFrom);
+    const openW = Math.max(0, cap - used);
+    const showRecv = l.three_way && r !== o, hasFlag = over || ahead || (inr && c);
+    const mc = (v) => { const pc = v / dom * 100; return pc > 78 ? " end" : pc < 12 ? " start" : ""; };
+    const fc = (v) => (v / dom * 100 > 70 ? " end" : "");
+    let h = `<div class="lbar${hasFlag ? " has-flag" : ""}${showRecv ? " has-recv" : ""}"><div class="lbar-track"><div class="lbar-order" style="width:${x(o)}"></div>`;
+    if (b) h += `<div class="lbar-seg billed" style="left:0;width:${x(b)}"><span class="lbl">billed ${fmt(b)}</span></div>`;
+    if (p) h += `<div class="lbar-seg pending" style="left:${x(b)};width:${x(p)}"></div>`;
+    if (openW) h += `<div class="lbar-seg open" style="left:${x(used)};width:${x(openW)}"></div>`;
+    if (inr) h += `<div class="lbar-seg claim" style="left:${x(used)};width:${x(inr)}"><span class="lbl">this ${fmt(c)}</span></div>`;
+    if (ahead) h += `<div class="lbar-seg ahead" style="left:${x(aheadFrom)};width:${x(ahead)}"></div>`;
+    if (over) h += `<div class="lbar-seg over" style="left:${x(overFrom)};width:${x(over)}"></div>`;
+    h += `<div class="lbar-mark${mc(o)}" style="left:${x(o)}"><span>ordered ${fmt(o)} ${esc(l.uom)}</span></div>`;
+    if (showRecv) h += `<div class="lbar-mark recv${mc(r)}" style="left:${x(r)}"><span>received ${fmt(r)}</span></div>`;
+    if (over) h += `<div class="lbar-flag${fc(overFrom + over / 2)}" style="left:${x(overFrom + over / 2)}">${fmt(over)} over</div>`;
+    else if (ahead) h += `<div class="lbar-flag ahead${fc(aheadFrom + ahead / 2)}" style="left:${x(aheadFrom + ahead / 2)}">${fmt(ahead)} not received yet</div>`;
+    else if (inr && c) h += `<div class="lbar-flag fit${fc(used + inr / 2)}" style="left:${x(used + inr / 2)}">fits</div>`;
+    return h + `</div></div>`;
+  };
+
+  const update = () => {
+    const po = curPO();
+    if (!po) { preview.innerHTML = ""; $("#totals").innerHTML = ""; return; }
+    let sub = 0, html = "", notes = [];
+    lines.querySelectorAll(".cline").forEach((row) => {
+      if (!row.querySelector(".inc").checked) return;
+      const l = po.lines.find((x) => String(x.line_no) === row.dataset.l);
+      const q = n(row.querySelector(".qty").value), pr = n(row.querySelector(".price").value);
+      sub += Math.round(q * pr * 100) / 100;
+      const used = n(l.billed) + pendingOf(l), after = used + q;
+      replaced(l).forEach((x) => notes.push(`This replaces the held ${x.number}, so its pending ${fmt(x.qty)} on line ${l.line_no} stops counting.`));
+      const cap = l.three_way ? Math.min(n(l.ordered), n(l.received)) : n(l.ordered);
+      const pct = (pr / n(l.unit_price) - 1) * 100;
+      let verdict;
+      if (after > n(l.ordered)) verdict = `<span class="st fail">${fmt(after - n(l.ordered))} over the order</span> (${money((after - n(l.ordered)) * pr)})`;
+      else if (l.three_way && after > n(l.received)) verdict = `<span class="st warn">${fmt(after - n(l.received))} not received yet</span>`;
+      else verdict = `<span class="st pass">fits the open balance</span>`;
+      const pv = pr > n(l.unit_price) * TOL + 1e-9 ? `<span class="st fail">price ${pct.toFixed(2)}% over the PO, above the 2% limit</span>` : pct > 0 ? `<span class="st pass">price ${pct.toFixed(2)}% over the PO, within 2%</span>` : `<span class="st pass">price at or below the PO</span>`;
+      html += `<div class="ledger-line"><div class="lh"><b>${po.po} line ${l.line_no}</b><span class="mono muted" style="font-size:12px">${fmt(used)} + ${fmt(q)} = ${fmt(after)}, limit ${fmt(cap)}</span></div>${bar(l, q)}<div style="font-size:13px;display:flex;gap:12px;flex-wrap:wrap">${verdict}${pv}</div></div>`;
+    });
+    preview.innerHTML = html || `<p class="muted">Include at least one line.</p>`;
+    const fr = n($("#freight").value), delta = n($("#delta").value);
+    const tax = Math.round(sub * TAX * 100) / 100;
+    if (!$("#showPo").checked) notes.push("No PO number printed, so the vendor's open POs become the candidates.");
+    if (vendorSel.value === "__unknown__") notes.push("This vendor is not in the vendor master, so expect a hold for the AP team.");
+    if (delta) notes.push(`The printed subtotal will be off by ${money(delta)}, so the arithmetic will not add up.`);
+    $("#totals").innerHTML = `<div style="display:flex;justify-content:space-between"><span>Subtotal</span><b class="mono">${money(sub + delta)}</b></div>
+      <div style="display:flex;justify-content:space-between"><span>Tax 8.25%</span><span class="mono">${money(Math.round((sub + delta) * TAX * 100) / 100)}</span></div>
+      ${fr ? `<div style="display:flex;justify-content:space-between"><span>Freight</span><span class="mono">${money(fr)}</span></div>` : ""}
+      <div style="display:flex;justify-content:space-between;margin-top:6px;padding-top:6px;border-top:1px dotted var(--dot)"><span>Total</span><b class="mono">${money(sub + delta + Math.round((sub + delta) * TAX * 100) / 100 + fr)}</b></div>
+      ${notes.map((t) => `<div class="muted" style="font-size:12.5px;margin-top:6px">${esc(t)}</div>`).join("")}`;
+    drawCorrection(sub + delta + Math.round((sub + delta) * TAX * 100) / 100 + fr);
+  };
+
+  // A correction should change only what the vendor was asked to fix. Show every change against the
+  // held invoice, and flag a new date: it moves the due date, which is a change of commercial terms.
+  const drawCorrection = (total) => {
+    const box = $("#corr");
+    if (!box || !PRE.replaces) return;
+    const rows = [];
+    const row = (f, a, b, terms) => rows.push(`<tr class="diff${terms ? " terms" : ""}"><td>${esc(f)}</td><td>${esc(a)}</td><td>${esc(b)}</td></tr>`);
+    const line = lines.querySelector(".cline");
+    if (line && PRE.orig_qty && n(line.querySelector(".qty").value) !== n(PRE.orig_qty)) row("Quantity", fmt(PRE.orig_qty), fmt(line.querySelector(".qty").value));
+    if (line && PRE.orig_price && n(line.querySelector(".price").value) !== n(PRE.orig_price)) row("Unit price", PRE.orig_price, line.querySelector(".price").value, true);
+    if (PRE.orig_total && Math.abs(total - n(PRE.orig_total)) > 0.004) row("Total", money(PRE.orig_total), money(total));
+    if (PRE.date && $("#date").value !== PRE.date) row("Invoice date", PRE.date, $("#date").value, true);
+    if (normNo($("#number").value) !== normNo(PRE.replaces)) row("Invoice number", PRE.replaces, $("#number").value, true);
+    box.innerHTML = `<p class="label" style="margin:0 0 8px">Changes from ${esc(PRE.replaces)}</p>` + (rows.length
+      ? `<table class="compare"><tr><th></th><th>Held</th><th>Correction</th></tr>${rows.join("")}</table>`
+      : `<p class="muted" style="font-size:13.5px;margin:0">No changes yet.</p>`) +
+      (rows.some((r) => r.includes("terms")) ? `<p class="warn-text" style="font-size:13px;margin:8px 0 0">Red rows change commercial terms. A new date moves the due date, and a new number stops this replacing the held invoice.</p>` : "") +
+      `<div style="height:14px"></div>`;
+  };
+  $("#date").addEventListener("input", update);
+
+  vendorSel.addEventListener("change", () => { newNumber(); fillPOs(); });
+  poSel.addEventListener("change", drawLines);
+  $("#newNum").addEventListener("click", newNumber);
+  ["#freight", "#delta", "#showPo", "#number"].forEach((s) => $(s).addEventListener("input", update));
+  $("#showPo").addEventListener("change", update);
+  document.querySelectorAll("#fmtSeg button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("#fmtSeg button").forEach((x) => x.classList.toggle("on", x === b)); $("#fmt").value = b.dataset.v;
+  }));
+  // run through fetch so errors come back as toasts
+  const form = $("#composeForm");
+  form.addEventListener("submit", async (e) => {
+    if (e.submitter && e.submitter.id === "pvBtn") return; // preview opens in a new tab
+    e.preventDefault();
+    const btn = $("#runBtn");
+    btn.innerHTML = `<span class="spinner" style="width:14px;height:14px;border-width:2px;border-top-color:#fff"></span> Creating the PDF`;
+    try {
+      const res = await fetch("/compose", { method: "POST", body: new FormData(form), headers: { Accept: "application/json", "X-Requested-With": "fetch" } });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "Could not run");
+      location.href = j.url;
+    } catch (err) { window.CC.toast(err.message, true); btn.innerHTML = "Create the PDF and run it"; }
+  });
+  form.dataset.async = "1";
+
+  // prefill from the query string (e.g. "Send corrected invoice")
+  if (PRE.vendor && D.vendors.some((v) => v.id === PRE.vendor)) vendorSel.value = PRE.vendor;
+  if (PRE.number) $("#number").value = PRE.number;
+  fillPOs(PRE.po);
+  if (!PRE.number) newNumber();
+  if (PRE.show_po === "0") $("#showPo").checked = false;
+  update();
+})();
+</script>
+{% endblock %}

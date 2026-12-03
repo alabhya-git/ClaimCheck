@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Claimcheck{% endblock %} | Claimcheck</title>
+<meta name="description" content="{% block description %}Claimcheck checks each invoice against what is still open on its purchase-order line, then approves it for payment, holds it with an owner, or returns it to the vendor.{% endblock %}">
+<meta property="og:title" content="{{ self.title() }} | Claimcheck">
+<meta property="og:description" content="{{ self.description() }}">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/static/img/og.png">
+<meta name="theme-color" content="#fdfdfd">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23111'/%3E%3Crect x='2' y='6' width='6.4' height='4' rx='1' fill='%238c8c8c'/%3E%3Crect x='8.9' y='6' width='2.6' height='4' rx='.8' fill='%23005eff'/%3E%3Crect x='12' y='6' width='2' height='4' rx='.8' fill='%23e0393f'/%3E%3C/svg%3E">
+<link rel="preload" href="/static/fonts/Geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/GeistMono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/app.css?v={{ asset_v }}">
+</head>
+<body data-page="{{ nav or '' }}">
+{% import "partials/macros.html" as m %}
+<div class="topbar">
+  <div class="wrap">
+    <span>The data here is real and shared. Running the same invoice twice is a duplicate. Reset is in the menu.</span>
+    <span class="grow"></span>
+    {% if reader == 'claude' %}
+      <span class="hide-sm" title="Scanned PDFs get two independent reads that must agree">PDFs are read by {{ model }}</span>
+    {% else %}
+      <span class="hide-sm warn" title="Set ANTHROPIC_API_KEY to read scans">No API key: text PDFs use the local reader, scans wait for a person</span>
+    {% endif %}
+  </div>
+</div>
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a href="/" class="brand" aria-label="Claimcheck home"><span class="brand-mark">{{ m.mark() }}</span>Claimcheck</a>
+    <nav class="nav-links" id="navLinks" aria-label="Main">
+      <a href="/#scenarios" class="{{ 'on' if nav == 'run' }}">Try it</a>
+      <a href="/dashboard" class="{{ 'on' if nav == 'dashboard' }}">Dashboard</a>
+      <a href="/pos" class="{{ 'on' if nav == 'pos' }}">PO book</a>
+      <a href="/compose" class="{{ 'on' if nav == 'compose' }}">Composer</a>
+      <a href="/policy" class="{{ 'on' if nav == 'policy' }}">Policy</a>
+      <a href="/eval" class="{{ 'on' if nav == 'eval' }}">Evaluation</a>
+    </nav>
+    <div class="nav-right">
+      <a href="/#scenarios" class="btn btn-dark btn-sm hide-sm">Run an invoice</a>
+      <div class="menu" id="menu">
+        <button class="btn btn-ghost btn-sm icon-btn" aria-label="More" aria-expanded="false" data-menu>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></svg>
+        </button>
+        <div class="menu-pop" role="menu">
+          <a href="/dashboard">Dashboard</a>
+          <a href="/pos">PO book</a>
+          <a href="/compose">Composer</a>
+          <a href="/policy">Policy and tolerances</a>
+          <a href="/eval">Evaluation</a>
+          <a href="/assumptions">Assumptions</a>
+          <hr>
+          <button class="danger" data-open="resetModal">Reset demo data</button>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm icon-btn nav-burger" aria-label="Open navigation" data-burger>
+        <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6"><path d="M2 5h12M2 11h12"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>{% block main %}{% endblock %}</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="row">
+      <div class="foot-brand">
+        <div class="brand"><span class="brand-mark">{{ m.mark() }}</span>Claimcheck</div>
+        <p>Invoice processing for Zamp's PS-1 case study. Kestrel Components, its vendors and its purchase orders are invented; the policy numbers are listed under <a href="/assumptions">Assumptions</a>.</p>
+      </div>
+      <div class="links">
+        <a href="/dashboard">Dashboard</a><a href="/pos">PO book</a><a href="/compose">Composer</a>
+        <a href="/policy">Policy</a><a href="/eval">Evaluation</a><a href="/assumptions">Assumptions</a>
+      </div>
+    </div>
+    <p class="foot-small">Data epoch {{ epoch }}. Each reset starts a new epoch; earlier runs stay in the history.</p>
+  </div>
+</footer>
+
+<div class="modal" id="resetModal" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-labelledby="resetTitle">
+    <h3 id="resetTitle">Reset the demo data?</h3>
+    <p>POs, receipts and the seeded invoice history are loaded again, and the tolerances go back to their defaults. Runs you have already made stay in the history, marked as an earlier epoch.</p>
+    <form method="post" action="/admin/reset" class="form">
+      <input type="hidden" name="actor" data-actor>
+      <div class="btns"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-dark">Reset data</button></div>
+    </form>
+  </div>
+</div>
+<div class="toast-wrap" id="toasts" aria-live="polite">{% if toast %}<div class="toast" data-auto>{{ toast }}<button class="x" aria-label="Dismiss">×</button></div>{% endif %}</div>
+<script src="/static/js/app.js?v={{ asset_v }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m %}
+{% block title %}PO book{% endblock %}
+{% block description %}Every purchase-order line with its receipts, the invoices billed against it, and what is still open.{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head">
+    <div class="crumbs"><a href="/">Claimcheck</a><span>/</span><span>PO book</span></div>
+    <div class="row">
+      <div><h1 class="h-title">PO book</h1>
+        <p>Every PO line with its running balance: ordered, received, billed by approved invoices, pending on held ones, and still open. Open is worked out from the receipts and invoices listed under each line every time the page loads, so any decision can be checked with a calculator.</p></div>
+      <div>{{ m.legend(false, true) }}</div>
+    </div>
+  </div>
+
+  {% if held %}
+  <div class="banner-run" style="margin-bottom:18px">
+    <span>Delivery logged. {{ held|length }} held {{ 'invoice' if held|length == 1 else 'invoices' }} on that line can now be checked against the new balance:</span>
+    <span style="display:flex;gap:8px;flex-wrap:wrap">{% for h in held %}
+      <form method="post" action="/runs/{{ h.run_id }}/reevaluate"><input type="hidden" name="actor" data-actor><button class="btn btn-dark btn-sm">Re-evaluate {{ h.number }}</button></form>{% endfor %}</span>
+  </div>
+  {% endif %}
+
+  <div class="toolbar">
+    <div class="filters" id="poFilters">
+      <button class="on" data-v="">All vendors</button>
+      {% for vd in vendors %}<button data-v="{{ vd.id }}">{{ vd.name }}{% if vd.status != 'approved' %} ({{ vd.status }}){% endif %}</button>{% endfor %}
+    </div>
+    <span class="grow"></span>
+    <input class="search" id="poSearch" placeholder="Search PO, item, invoice" aria-label="Search the PO book">
+  </div>
+
+  <div id="poList" style="padding-bottom:80px">
+  {% for p in book %}{% set po = p.po %}
+    <article class="po-card {{ 'focus' if focus and focus.startswith(po.po_number) }}" id="{{ po.po_number }}" data-vendor="{{ po.vendor_id }}">
+      <div class="po-top">
+        <div class="pn">{{ po.po_number }}</div>
+        <div><div class="vn">{{ po.vendor_name }}</div><div class="meta">Ordered {{ po.order_date|date }} by {{ po.buyer_name }}, {{ po.lines|length }} {{ 'line' if po.lines|length == 1 else 'lines' }}</div></div>
+        <div class="vals">
+          <div><b>{{ p.value|money }}</b><span>PO value</span></div>
+          <div><b>{{ p.billed_value|money }}</b><span>Billed</span></div>
+          <div><b style="color:var(--claim)">{{ p.open_value|money }}</b><span>received, not billed</span></div>
+        </div>
+      </div>
+      {% for l in p.lines %}
+      <div class="po-line" id="{{ po.po_number }}-{{ l.line_no }}">
+        <div>
+          <div class="desc">Line {{ l.line_no }}, {{ l.description }}</div>
+          <div class="sub">{{ l.item_code }}, {{ l.unit_price|price }} per {{ l.uom }}, {{ 'goods: matched against receipts' if l.three_way else 'service: matched against the order only' }}</div>
+          <div class="nums">
+            <div><b>{{ l.ordered|num }}</b><span>Ordered</span></div>
+            <div><b>{{ l.received|num if l.three_way else 'n/a' }}</b><span>Received</span></div>
+            <div><b>{{ l.billed|num }}</b><span>Billed</span></div>
+            <div><b>{{ l.pending|num }}</b><span>Pending</span></div>
+            <div class="open"><b>{{ l.open|num }}</b><span>Open</span></div>
+          </div>
+          <p class="mono muted-2" style="font-size:11.5px;margin:8px 0 0">open = min({{ l.ordered|num }}, {{ (l.received|num) if l.three_way else 'n/a' }}) − {{ l.billed|num }} − {{ l.pending|num }} = {{ l.open|num }}{% if l.variance_used|float > 0 %}, price variance used so far {{ l.variance_used|money }}{% endif %}</p>
+        </div>
+        <div>
+          {{ m.lbar(l.ordered, l.received, l.billed, l.pending, 0, l.three_way, '', '', false, '', l.uom) }}
+          <div class="trail">
+            {% for c in l.claims %}<div class="trail-row"><span class="tag {{ 'quiet' if c.status == 'posted' else 'hold' }}">{{ 'billed' if c.status == 'posted' else 'pending' }}</span>{% if c.run_id %}<a href="/runs/{{ c.run_id }}">{{ c.number }}</a>{% else %}<span title="Seeded invoice history">{{ c.number }}</span>{% endif %}<span class="muted-2">{{ c.invoice_date|date }}</span><span class="q">{{ c.qty|num }} at {{ c.unit_price|price }}</span></div>{% endfor %}
+            {% for rc in l.receipts %}<div class="trail-row"><span class="tag pay">received</span><span>{{ rc.slip }}</span><span class="muted-2">{{ rc.date|date }}{{ ', logged by ' ~ rc.by if rc.source == 'user' }}</span><span class="q">+{{ rc.qty|num }}</span></div>{% endfor %}
+            {% if not l.claims and not l.receipts %}<div class="trail-row muted-2">Nothing received or billed yet.</div>{% endif %}
+          </div>
+          {% if l.three_way %}
+          <details style="margin-top:10px" {{ 'open' if focus == po.po_number ~ '-' ~ l.line_no }}>
+            <summary class="btn btn-ghost btn-xs" style="list-style:none;display:inline-flex">Log a delivery</summary>
+            <form method="post" action="/receipts" class="rcpt-form">
+              <input type="hidden" name="po_number" value="{{ po.po_number }}"><input type="hidden" name="line_no" value="{{ l.line_no }}">
+              <input class="input sm num" name="qty" placeholder="qty" required inputmode="decimal" aria-label="Quantity received">
+              <input class="input sm" type="date" name="received_date" value="{{ today }}" aria-label="Date received">
+              <input class="input sm" name="actor" data-actor placeholder="your name" aria-label="Your name">
+              <button class="btn btn-dark btn-sm">Log</button>
+            </form>
+          </details>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </article>
+  {% endfor %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const cards = [...document.querySelectorAll(".po-card")];
+  let v = "";
+  const q = document.getElementById("poSearch");
+  const apply = () => {
+    const n = (q.value || "").toLowerCase();
+    cards.forEach((c) => { c.hidden = !((!v || c.dataset.vendor === v) && (!n || c.innerText.toLowerCase().includes(n))); });
+  };
+  document.querySelectorAll("#poFilters button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("#poFilters button").forEach((x) => x.classList.toggle("on", x === b)); v = b.dataset.v; apply();
+  }));
+  q.addEventListener("input", apply);
+  const f = document.querySelector(".po-card.focus");
+  if (f) setTimeout(() => f.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+})();
+</script>
+{% endblock %}

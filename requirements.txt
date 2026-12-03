@@ -1,0 +1,16 @@
+# Versions verified together on Python 3.13 (local) and used in the Docker image (Python 3.12).
+fastapi==0.165.0
+uvicorn==0.54.0
+Jinja2==3.1.6
+python-multipart==0.0.34
+SQLAlchemy==2.0.41
+psycopg[binary]==3.2.12
+pydantic==2.11.5
+anthropic==2.10.0
+PyMuPDF==1.26.0
+reportlab==5.0.1
+pillow==11.1.0
+numpy==2.3.2
+httpx==0.27.2
+python-dotenv==1.0.1
+pytest==9.0.3

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Policy{% endblock %}
+{% block main %}
+{% set rows = [
+  ('price_tolerance_pct', 'Unit price tolerance', '%', 'Invoice price may be up to this much above the PO price. Lower is always fine.', 'Tolerance on unit price is documented (Oracle, Dynamics). The 2% value is invented.'),
+  ('qty_tolerance_pct', 'Quantity tolerance', '%', 'How far billed + pending + this invoice may exceed received or ordered.', 'Ordered and received percentages are documented (Oracle). 0% is invented.'),
+  ('cumulative_variance_cap', 'Cumulative price variance cap', '$', 'Sum of qty × (invoice price − PO price) on a PO line, checked on every invoice.', 'Cumulative price-total matching is documented (Dynamics). The cap and checking it on every invoice are invented.'),
+  ('rounding_tolerance', 'Rounding difference', '$', 'Allowed gap when subtotal + tax + freight is compared with the total.', 'Invented.'),
+  ('line_tolerance', 'Line arithmetic tolerance', '$', 'Allowed gap for qty × price = line amount, and for lines = subtotal.', 'Invented.'),
+  ('freight_max_amount', 'Freight without a PO line, amount', '$', 'Freight passes without a PO line up to the lower of this amount…', 'Invented.'),
+  ('freight_max_pct', 'Freight without a PO line, share', '%', '…and this share of the subtotal.', 'Invented.'),
+] %}
+<div class="wrap" style="padding-bottom:80px">
+  <div class="page-head">
+    <div class="crumbs"><a href="/">Claimcheck</a><span>/</span><span>Policy</span></div>
+    <div class="row">
+      <div><h1 class="h-title">Tolerances</h1>
+        <p>The limits every decision applies. Change one, then re-evaluate a held invoice and watch the outcome move, without another model call. Each change is logged, and each decision records the policy version it used.</p></div>
+      <span class="label">Version {{ policy.policy_version.value if policy.policy_version else '' }}</span>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:22px;align-items:start" class="compose-grid">
+    <form method="post" action="/policy" class="form-card">
+      {% for key, label, unit, desc, src in rows %}{% set p = policy.get(key) %}
+      <div class="pol-row">
+        <div><div class="nm">{{ label }}</div><div class="ds">{{ desc }}</div></div>
+        <div style="display:flex;align-items:center;gap:8px">{% if unit == '$' %}<span class="mono muted">$</span>{% endif %}<input class="input num" name="{{ key }}" value="{{ p.value if p else defaults[key] }}" inputmode="decimal" aria-label="{{ label }}">{% if unit == '%' %}<span class="mono muted">%</span>{% endif %}</div>
+        <div class="src">{{ src }}{% if p and p.value != defaults[key] %}<br><span class="tag hold" style="margin-top:6px">changed from {{ defaults[key] }}</span>{% endif %}</div>
+      </div>
+      {% endfor %}
+      <div class="actions-row" style="margin-top:18px;justify-content:space-between">
+        <input class="input sm" name="actor" data-actor placeholder="your name" style="max-width:220px" aria-label="Your name">
+        <span style="display:flex;gap:8px"><button class="btn btn-ghost" name="defaults" value="1">Restore defaults</button><button class="btn btn-dark">Save policy</button></span>
+      </div>
+    </form>
+    <div>
+      <div class="card">
+        <b style="font-weight:600">Things to try</b>
+        <ul style="margin:12px 0 0;padding-left:18px;color:var(--ink-3);font-size:14.5px;line-height:1.6">
+          <li>Run the Brightline example, then raise the quantity tolerance to 5% and re-evaluate it. 1,050 boxes now fits under the limit of 1,050.</li>
+          <li>Write an invoice priced 2.1% over its PO in the composer, and it holds. Raise the price tolerance to 2.5% and re-evaluate, and it is approved.</li>
+        </ul>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <b style="font-weight:600">Changes since the last reset</b>
+        {% for a in changes %}<div style="padding:10px 0;border-top:1px dotted var(--dot);font-size:13.5px"><b style="font-weight:500">{{ a.actor }}</b>, <span class="muted" style="font-size:12.5px">{{ a.at.strftime('%d %b at %H:%M') }}</span><br><span class="muted">{{ a.note }}</span></div>
+        {% else %}<p class="muted" style="font-size:14px;margin:10px 0 0">None yet.</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

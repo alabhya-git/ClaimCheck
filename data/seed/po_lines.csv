@@ -1,0 +1,22 @@
+po_number,line_no,item_code,description,uom,qty_ordered,unit_price,match_policy
+PO-4388,1,HY-HA0836J,"Hydraulic hose assembly, 1/2 in, 36 in, JIC",ea,300,31.00,three_way
+PO-4460,1,SF-NGL100,"Nitrile gloves, L, box of 100",box,40,12.90,three_way
+PO-4471,1,HB-M840-Z100,"M8×40 hex bolt, zinc, box of 100",box,1000,4.20,three_way
+PO-4479,1,TL-EM12-4F,"Carbide end mill, 1/2 in, 4-flute",ea,24,38.50,three_way
+PO-4479,2,TL-KDC12,"Keyless drill chuck, 1/2 in, JT33",ea,6,142.00,three_way
+PO-4495,1,SF-NGL100,"Nitrile gloves, L, box of 100",box,60,12.90,three_way
+PO-4495,2,SF-SGC-AF,"Safety glasses, clear, anti-fog",ea,100,3.15,three_way
+PO-4502,1,PK-CB241812,"Corrugated carton bundle, 24×18×12, 25 per bundle",bundle,80,18.50,three_way
+PO-4502,2,PK-SF181500,"Stretch film roll, 18 in × 1500 ft",roll,60,9.40,three_way
+PO-4510,1,SF-SGC-AF,"Safety glasses, clear, anti-fog",ea,200,3.15,three_way
+PO-4510,2,SF-CRS18A4,"Cut-resistant sleeve, 18 in, A4",ea,50,6.40,three_way
+PO-4530,1,HB-M1050-Z50,"M10×50 hex bolt, zinc, box of 50",box,600,6.80,three_way
+PO-4530,2,FW-M10-Z200,"M10 flat washer, zinc, box of 200",box,300,2.10,three_way
+PO-4540,1,HY-CYL2012,"Hydraulic cylinder, 2 in bore, 12 in stroke",ea,40,485.00,three_way
+PO-4540,2,HY-SK20,"Seal kit, 2 in cylinder",ea,80,24.50,three_way
+PO-4550,1,SV-SPR-VF2,"Spindle repair service, Haas VF-2",job,1,2400.00,two_way
+PO-4550,2,SV-CAL-CMM,"Calibration service, CMM",visit,2,650.00,two_way
+PO-4560,1,PK-KP36,"Kraft paper roll, 36 in",roll,120,42.00,three_way
+PO-4560,2,PK-TP3-24,"Packing tape, 3 in, case of 24",case,40,58.80,three_way
+PO-4570,1,SF-HVV2L,"Hi-vis vest, class 2, L",ea,150,9.75,three_way
+PO-4570,2,SF-EPF200,"Foam ear plugs, box of 200",box,30,21.40,three_way

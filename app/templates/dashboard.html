@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m %}
+{% block title %}Dashboard{% endblock %}
+{% block description %}Invoices processed, what is on hold and who has to act, and every run with its full trace.{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head">
+    <div class="crumbs"><a href="/">Claimcheck</a><span>/</span><span>Dashboard</span></div>
+    <div class="row">
+      <div><h1 class="h-title">Dashboard</h1>
+        <p>What has been processed, what is on hold and who needs to act. Each row below is a run you can open, and the totals are counted from those rows.</p></div>
+      <a href="/#scenarios" class="btn btn-dark">Run an invoice</a>
+    </div>
+  </div>
+
+  <div class="counters">
+    <div class="counter"><span class="lab">Invoices processed</span><span class="val">{{ stats.processed }}</span><span class="sub">{{ stats.paid }} approved, {{ stats.held_runs }} held, {{ stats.returned }} returned</span></div>
+    <div class="counter"><span class="lab">Approved with no one touching them</span><span class="val">{{ stats.paid_share|round(0)|int }}%</span><span class="sub">{{ stats.paid }} of {{ stats.processed }} first decisions</span></div>
+    <div class="counter"><span class="lab">On hold now</span><span class="val">{{ stats.on_hold }}</span><span class="sub">{{ stats.on_hold_value|money }} not yet payable</span></div>
+    <div class="counter"><span class="lab">Overpayment prevented</span><span class="val">{{ stats.stopped_value|money }}</span><span class="sub">{{ stats.stopped_n }} {{ 'invoice' if stats.stopped_n == 1 else 'invoices' }}, each obligation counted once{% if stats.blocked_attempts %}; {{ stats.blocked_attempts }} repeat {{ 'attempt' if stats.blocked_attempts == 1 else 'attempts' }} also blocked{% endif %}</span></div>
+    <div class="counter"><span class="lab">Median time per invoice</span><span class="val">{{ stats.median_ms|dur if stats.median_ms is not none else '—' }}</span><span class="sub">{{ 'about $%.3f in API usage each' % stats.avg_cost if stats.avg_cost else 'local reader, no API usage' }}</span></div>
+  </div>
+
+  <section style="margin-top:44px">
+    <div class="sub-h" style="margin-bottom:14px"><span>On hold, by who needs to act</span><a href="/pos" class="text-link" style="font-size:13.5px">PO book</a></div>
+    <div class="queue">
+      {% for key, title in [('vendor','Vendor'),('buyer','Purchasing buyer'),('receiving','Receiving'),('ap','AP team')] %}
+      {% set items = queue.get(key, []) %}
+      <div class="qcol">
+        <h4><span>{{ title }}</span><span class="count">{{ items|length }}</span></h4>
+        {% for h in items %}
+        <a class="qcard" href="/runs/{{ h.run_id }}">
+          <div class="top"><span class="num">{{ h.number or 'no number' }}</span><span class="tag hold">{{ h.code|code_label }}</span></div>
+          <div class="det">{{ h.detail }}</div>
+          <div class="meta"><span>{{ h.vendor }}{{ ', ' ~ h.po if h.po }}</span><span>{{ h.total|money }}, waiting {{ h.age_s|age }}</span></div>
+        </a>
+        {% else %}
+        <p class="qempty">Nothing waiting.</p>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section style="margin-top:44px;padding-bottom:80px">
+    <div class="toolbar">
+      <div class="filters" id="histFilters">
+        <button class="on" data-f="all">All <span class="c">{{ history|length }}</span></button>
+        <button data-f="PAY">Approved <span class="c">{{ history|selectattr('disposition','equalto','PAY')|list|length }}</span></button>
+        <button data-f="HOLD">Held <span class="c">{{ history|selectattr('disposition','equalto','HOLD')|list|length }}</span></button>
+        <button data-f="RETURN">Returned <span class="c">{{ history|selectattr('disposition','equalto','RETURN')|list|length }}</span></button>
+        <button data-f="error">Stopped <span class="c">{{ history|selectattr('status','equalto','error')|list|length }}</span></button>
+      </div>
+      <span class="grow"></span>
+      <label class="check"><input type="checkbox" id="curOnly"> Current data only</label>
+      <input class="search" id="histSearch" placeholder="Search vendor, invoice, PO or reason" aria-label="Search history">
+    </div>
+    <div class="table-wrap">
+      <table class="tbl" id="histTable">
+        <thead><tr><th>When</th><th>Vendor</th><th>Invoice</th><th>PO</th><th class="r">Amount</th><th>Outcome</th><th>Reason</th><th>Read</th><th class="r">Time</th></tr></thead>
+        <tbody>
+        {% for r in history %}
+        <tr class="click {{ 'dim' if not r.current_epoch }}" data-href="/runs/{{ r.id }}" data-disp="{{ r.disposition or '' }}" data-status="{{ r.status }}" data-cur="{{ 1 if r.current_epoch else 0 }}">
+          <td class="nw">{{ r.created_at.strftime('%d %b, %H:%M') }}{% if not r.current_epoch %}<br><span class="muted-2" style="font-size:12px">epoch {{ r.data_epoch }}</span>{% endif %}</td>
+          <td>{{ r.vendor_name or '—' }}</td>
+          <td class="mono nw">{{ r.invoice_number or '—' }}</td>
+          <td class="mono nw">{{ r.po_number or '—' }}</td>
+          <td class="r mono nw">{{ r.total|money if r.total is not none else '—' }}</td>
+          <td class="nw">{{ m.status_chip(r) }}{% if r.source in ('reevaluate','confirm') %} <span class="muted-2" style="font-size:12.5px" title="Re-evaluation, no new model call">re-evaluated</span>{% endif %}{% if r.superseded_by %} <span class="muted-2" style="font-size:12.5px" title="A newer evaluation exists">replaced</span>{% endif %}</td>
+          <td class="reason" title="{{ r.headline or r.error or '' }}">{{ r.headline or r.error or '' }}</td>
+          <td class="nw muted">{{ (r.read_type or '—')|capitalize }}, {{ 'model' if r.reader == 'claude' else 'local' }}</td>
+          <td class="r mono nw">{{ r.duration_ms|dur if r.duration_ms is not none else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9"><div class="empty" style="border:0">No runs yet. <a href="/#scenarios" class="text-link">Run an example</a></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

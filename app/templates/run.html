@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m %}
+{% set run = v.run %}{% set d = v.decision %}
+{% block title %}{{ run.invoice_number or run.file_name }}, run {{ run.id }}{% endblock %}
+{% block main %}
+{% set read_failed = d.reasons and d.reasons[0].code == 'CONFIRM_VALUE' and (d.reasons[0].evidence.fields or []) == ['document'] %}
+<div class="wrap">
+  <div class="run-head">
+    <div class="crumbs"><a href="/">Claimcheck</a><span>/</span><a href="/dashboard">Runs</a><span>/</span><span class="mono">{{ run.id }}</span></div>
+    <div class="row">
+      <h1><span id="runTitle">{{ run.invoice_number or run.file_name }}</span><span id="statusChip">{{ m.status_chip(run) }}</span></h1>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn btn-ghost btn-sm" href="/files/{{ run.file_sha256 }}.pdf" target="_blank" rel="noopener">Open the PDF</a>
+        {% if run.po_number %}<a class="btn btn-ghost btn-sm" href="/pos?focus={{ run.po_number }}#{{ run.po_number }}">{{ run.po_number }} in the PO book</a>{% endif %}
+        <form method="post" action="/runs/{{ run.id }}/retry" id="retryForm" {% if run.status != 'error' %}hidden{% endif %}><button class="btn btn-dark btn-sm">Run it again</button></form>
+      </div>
+    </div>
+    <p class="run-line" id="runLine">
+      {{ {'sample':'Example','upload':'Uploaded','compose':'Written in the composer','reevaluate':'Re-evaluated','confirm':'Re-evaluated after a confirmed value','retry':'Run again','eval':'Evaluation case','seed':'Seed run'}.get(run.source, run.source) }}
+      {{ run.created_at.strftime('%d %b %Y at %H:%M:%S') }} UTC.
+      {% if run.read_type %}{{ 'Scanned' if run.read_type == 'scanned' else 'Text' }} PDF, read by {{ model if run.reader == 'claude' else 'the local text-layer reader' }}.{% endif %}
+      <span id="durLine">{% if run.duration_ms is not none %}Took {{ run.duration_ms|dur }}{% if run.cost_usd %} and ${{ '%.3f'|format(run.cost_usd|float) }} in API usage{% endif %}.{% endif %}</span>
+      <span class="muted-2">Data epoch {{ run.data_epoch }}.</span>
+    </p>
+    {% if run.parent_run_id %}
+    <div class="banner-run" style="margin-top:14px"><span>{% if run.source in ('reevaluate','confirm') %}Re-evaluation of <a class="mono" style="color:var(--claim)" href="/runs/{{ run.parent_run_id }}">run {{ run.parent_run_id }}</a>. The stored read was reused, so there was no new model call; stages 3 to 11 ran again against today's data.{% else %}A second run of the file from <a class="mono" style="color:var(--claim)" href="/runs/{{ run.parent_run_id }}">run {{ run.parent_run_id }}</a>.{% endif %}</span></div>
+    {% endif %}
+    {% if run.superseded_by %}
+    <div class="banner-run warn" style="margin-top:14px"><span>A newer evaluation of this invoice exists. This trace stays as history.</span><a class="btn btn-dark btn-sm" href="/runs/{{ run.superseded_by }}">Open the latest run</a></div>
+    {% elif not v.current_epoch %}
+    <div class="banner-run warn" style="margin-top:14px"><span>This run is from data epoch {{ run.data_epoch }}, and the demo data has been reset since. Run the file again to act on it.</span></div>
+    {% endif %}
+    <p class="rail-status" id="railStatus">{% if run.status == 'done' %}All 11 stages finished.{% elif run.status == 'error' %}The run stopped with an error.{% else %}Starting…{% endif %}</p>
+    <div class="rail-progress" id="rail" aria-hidden="true">
+      {% for s in stages %}<div class="s" data-stage="{{ s.key }}" title="{{ loop.index }}. {{ s.name }}"></div>{% endfor %}
+    </div>
+  </div>
+
+  <div class="run-grid">
+    <div class="col-doc">
+      <div class="sticky">
+        <div class="col-title"><span class="eyebrow">The invoice</span>
+          <label class="boxes-toggle"><input type="checkbox" id="boxToggle" checked> Show value boxes</label></div>
+        <div class="doc" id="doc">
+          {% set pc = run.page_count or 1 %}
+          {% for n in range(1, pc + 1) %}
+          <div class="page" data-page="{{ n - 1 }}"><img src="/files/{{ run.file_sha256 }}/page/{{ n }}.png" alt="Page {{ n }} of {{ run.file_name }}" loading="{{ 'eager' if n == 1 else 'lazy' }}"></div>
+          {% endfor %}
+          <div class="doc-foot" id="docFoot">
+            {% if run.status != 'done' %}<span>Click the page to zoom.</span>
+            {% elif read_failed %}<span class="warn-text">This file was not read, so nothing on it is verified. {{ d.reasons[0].evidence.read_error }}</span>
+            {% elif run.read_type == 'scanned' and d.read_assurance and d.read_assurance.level == 'verified' %}<span>Scanned page with no text layer. Two independent reads agreed on every value the decision used.</span>
+            {% elif run.read_type == 'scanned' %}<span class="warn-text">Scanned page with no text layer. The two reads disagree on {{ (d.read_assurance.unverified_fields if d.read_assurance else [])|join(', ') or 'some values' }}, so those wait for a person.</span>
+            {% else %}<span>Each box marks a value the decision used, found word for word in the PDF's text layer. Hover a check to find its value, or click the page to zoom.</span>{% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-time">
+      <div class="col-title"><span class="eyebrow">What happened, stage by stage</span><span class="muted-2" style="font-size:12.5px" id="timeTotal"></span></div>
+      <div class="waiting" id="waiting" {% if run.status in ('done','error') %}hidden{% endif %}><span class="spinner"></span><span id="waitingText">Starting…</span></div>
+      <ol class="timeline" id="timeline"></ol>
+    </div>
+
+    <div class="col-dec" id="decisionCol">
+      <div class="col-title"><span class="eyebrow">Decision</span><span class="muted-2" style="font-size:12.5px" id="policyTag">{{ ('Policy ' ~ d.policy_version) if d.policy_version }}</span></div>
+      {% if run.status == 'done' %}
+        {% include "partials/decision.html" %}
+      {% elif run.status == 'error' %}
+        <div class="decision"><div class="pad"><div class="disp RETURN"><span class="word" style="font-size:40px">Run stopped</span></div>
+          <p class="headline">{{ run.error }}</p><p class="muted" style="font-size:14px">Nothing was written to the ledger. Running the file again starts from the beginning.</p>
+          <form method="post" action="/runs/{{ run.id }}/retry" style="margin-top:14px"><button class="btn btn-dark">Run it again</button></form></div></div>
+      {% else %}
+        <div class="skeleton" id="skeleton"><div class="bar" style="width:40%;height:42px"></div><div class="bar" style="width:90%"></div><div class="bar" style="width:75%"></div><div class="bar" style="width:100%;height:56px;margin-top:24px"></div><div class="bar" style="width:60%"></div></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="releaseModal" aria-hidden="true"><div class="sheet" role="dialog">
+  <h3>Release the hold</h3><p>The release is logged with your name, the time and your reason, and the pending claim posts to the ledger.</p>
+  <form method="post" action="/runs/{{ run.id }}/release" class="form">
+    <div class="field"><label>Your name</label><input class="input" name="actor" data-actor required></div>
+    <div class="field"><label>Reason</label><textarea class="input" name="note" required minlength="3" placeholder="e.g. Buyer accepted the new price; PO amended"></textarea></div>
+    <div class="btns"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-pay">Release and approve</button></div>
+  </form></div></div>
+<div class="modal" id="returnModal" aria-hidden="true"><div class="sheet" role="dialog">
+  <h3>Return to vendor</h3><p>The invoice leaves the registry and its pending claim is voided, so a corrected invoice can take the balance.</p>
+  <form method="post" action="/runs/{{ run.id }}/return" class="form">
+    <div class="field"><label>Your name</label><input class="input" name="actor" data-actor required></div>
+    <div class="field"><label>Note (optional)</label><textarea class="input" name="note" placeholder="e.g. Sent the drafted message to the vendor"></textarea></div>
+    <div class="btns"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-ret">Return to vendor</button></div>
+  </form></div></div>
+<div class="modal" id="receiptModal" aria-hidden="true"><div class="sheet" role="dialog">
+  <h3>Log the delivery, then re-evaluate</h3><p>This is what receiving would do: record the delivery on the PO line. The held invoice is then checked again against the new balance, without another model call.</p>
+  <form class="form" id="receiptForm" data-run="{{ run.id }}">
+    <div class="grid2"><div class="field"><label>PO</label><input class="input" name="po_number" readonly></div><div class="field"><label>Line</label><input class="input" name="line_no" readonly></div></div>
+    <div class="grid2"><div class="field"><label>Quantity received</label><input class="input num" name="qty" required></div><div class="field"><label>Date</label><input class="input" type="date" name="received_date" value="{{ today }}"></div></div>
+    <div class="field"><label>Your name</label><input class="input" name="actor" data-actor required></div>
+    <div class="btns"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-dark">Log it and re-evaluate</button></div>
+  </form></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+window.CC_RUN = {{ {"id": run.id, "status": run.status, "events": v.events, "sha": run.file_sha256, "duration_ms": run.duration_ms,
+  "stages": stages, "reader": run.reader, "read_type": run.read_type, "error": run.error}|tojson_safe|safe }};
+</script>
+<script src="/static/js/run.js?v={{ asset_v }}"></script>
+{% endblock %}

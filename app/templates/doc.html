@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head"><div class="crumbs"><a href="/">Claimcheck</a><span>/</span><span>{{ title }}</span></div></div>
+  <article class="doc-body">{{ body|safe }}</article>
+</div>
+{% endblock %}

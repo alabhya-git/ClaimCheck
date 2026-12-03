@@ -1,0 +1,268 @@
+{% import "partials/macros.html" as m %}
+{% set run = v.run %}{% set d = v.decision %}{% set inv = v.invoice or {} %}
+{% set D = d.disposition %}{% set cur = (d.invoice or {}).currency or 'USD' %}
+{% set live = v.is_latest and v.current_epoch and inv.status == 'on_hold' %}
+{% set codes = d.reasons|map(attribute='code')|list %}
+{% set read_failed = d.reasons and d.reasons[0].code == 'CONFIRM_VALUE' and (d.reasons[0].evidence.fields or []) == ['document'] %}
+<div class="decision" id="decision" data-run="{{ run.id }}" data-number="{{ run.invoice_number or '' }}" data-policy="{{ d.policy_version or '' }}">
+  <script type="application/json" id="fieldsJson">{{ {"fields": d.fields or {}, "page_count": run.page_count or 1}|tojson_safe|safe }}</script>
+  <div class="pad">
+    <div class="disp {{ D }}">
+      <span class="word">{{ {'PAY':'Pay','HOLD':'Hold','RETURN':'Return'}[D] }}</span>
+      <div class="disp-side">
+        {% if D == 'PAY' and d.payment %}<div class="amt">{{ d.payment.amount_fmt }}</div><div class="due">Approved for payment, due {{ d.payment.due_fmt }}</div>
+        {% elif (d.invoice or {}).total %}<div class="amt">{{ d.invoice.total|money(cur) }}</div><div class="due">{{ 'Not payable until released' if D == 'HOLD' else 'Sent back, not processed' }}</div>{% endif %}
+      </div>
+    </div>
+    <p class="headline">{{ d.headline }}</p>
+    <p class="status-text">
+      {% if inv.status %}Invoice {{ {'approved':'approved for payment','released':'released by a person and approved','on_hold':'on hold','returned':'returned to the vendor','superseded':'replaced by a later version','paid':'paid'}.get(inv.status, inv.status) }}.{% endif %}
+      {% if d.read_assurance %}{% if d.read_assurance.level == 'verified' %}Every value it used was verified ({{ d.read_assurance.method }}).{% else %}Some values are not verified yet.{% endif %}{% endif %}
+      {% if (d.invoice or {}).po_basis == 'inferred' %}The PO was inferred, not quoted.{% endif %}
+      {% if d.recomputed_under_lock %}Another run changed the data during this one, so the decision was worked out again before saving.{% endif %}
+    </p>
+    {% for n in d.notes or [] %}<div class="note {{ 'warn' if 'Commercial terms also changed' in n else ('ok' if D == 'PAY' else '') }}">{{ n }}</div>{% endfor %}
+    {% set rel = v.holds|selectattr('status','equalto','released')|list %}
+    {% if inv.status == 'released' and rel %}<div class="note ok">Released by <b>{{ rel[0].released_by }}</b> on {{ rel[0].released_at.strftime('%d %b at %H:%M') }}: “{{ rel[0].release_note }}” The claim is now posted.</div>{% endif %}
+    {% set ret = v.holds|selectattr('status','equalto','returned')|list %}
+    {% if inv.status == 'returned' and ret %}<div class="note warn">Returned to the vendor by <b>{{ ret[0].released_by }}</b>{% if ret[0].release_note %}: “{{ ret[0].release_note }}”{% endif %}. Its pending claim was removed.</div>{% endif %}
+    {% if inv.status == 'superseded' %}<div class="note warn">A later version of this invoice replaced it, so its claim no longer counts.</div>{% endif %}
+    {% if d.baseline_verdict and d.baseline_verdict != 'n/a' %}
+    <div class="baseline">
+      <div class="verdict-row"><span class="who">Checked against the PO alone</span><span class="what">{% if d.baseline_verdict == 'would_pass' %}<span class="{{ 'strike on' if D != 'PAY' }}">would be approved</span>{% else %}would be flagged{% endif %}</span></div>
+      <div class="verdict-row"><span class="who">Checked against the open balance</span><span class="what">{{ m.disp_chip(D) }}{% if d.primary_code %} <span style="font-size:13.5px">{{ d.primary_code|code_label|lower }}</span>{% endif %}</span></div>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if d.reasons %}
+  <div class="pad">
+    <div class="sub-h"><span>{{ 'Why it is held' if D == 'HOLD' else 'Why it goes back' }}</span></div>
+    {% for r in d.reasons %}
+    <div class="reason">
+      <div class="rt"><b>{{ r.title }}</b><span class="owner-tx">for the {{ r.owner_label|lower if r.owner != 'ap' else 'AP team' }}</span>{% if r.kind == 'hold' and D == 'RETURN' %}<span class="tag quiet">also a hold reason</span>{% endif %}</div>
+      <p>{{ r.detail }}</p>
+      <div class="when"><b>Released when</b><span>{{ r.release_when }}.</span></div>
+      {% if r.evidence.bundle_suggested %}{% set sg = r.evidence.bundle_suggested %}
+      <table class="mini" style="margin-top:12px"><tr><th>Proposed allocation to {{ sg.po }}</th><th class="r">Qty</th><th class="r">Amount</th></tr>
+        {% for al in sg.allocation %}<tr><td>Line {{ al.line_no }}, {{ al.description }}</td><td class="r">{{ al.qty|num }}</td><td class="r">{{ al.amount|money(cur) }}</td></tr>{% endfor %}
+        <tr><td><b>Total open and received</b></td><td></td><td class="r"><b>{{ sg.amount|money(cur) }}</b></td></tr></table>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if d.compare %}{% set cp = d.compare %}
+  <div class="pad">
+    <div class="sub-h"><span>Side by side with {{ cp.prior.number }}</span>
+      <span style="display:flex;gap:12px">{% if cp.prior.run_id %}<a class="text-link" href="/runs/{{ cp.prior.run_id }}">Open its run</a>{% endif %}{% if cp.prior.file_sha256 %}<a class="text-link" href="/files/{{ cp.prior.file_sha256 }}.pdf" target="_blank" rel="noopener">Its PDF</a>{% endif %}</span></div>
+    <table class="compare">
+      <tr><th></th><th>This invoice</th><th>{{ cp.prior.number }} ({{ cp.prior.status.replace('_', ' ') }})</th></tr>
+      {% for row in cp.rows %}<tr class="{{ 'same' if row.same else 'diff' }}"><td>{{ row.field }}</td><td>{{ row.this }}</td><td>{{ row.prior }}</td></tr>{% endfor %}
+    </table>
+    <p class="muted" style="font-size:13px;margin:10px 0 0">Shaded rows differ.{% if cp.verdict == 'twin' %} The ledger shows received, unbilled stock this invoice fills, so it is treated as a separate delivery.{% endif %}</p>
+  </div>
+  {% endif %}
+
+  {% if d.replaces and d.replaces.diff %}
+  <div class="pad">
+    <div class="sub-h"><span>What changed from {{ d.replaces.number }}</span></div>
+    <table class="compare">
+      <tr><th></th><th>{{ d.replaces.number }}, held</th><th>This version</th></tr>
+      {% for x in d.replaces.diff %}<tr class="diff {{ 'terms' if x.terms }}"><td>{{ x.field|sentence }}</td><td>{{ x.before }}</td><td>{{ x.after }}</td></tr>{% endfor %}
+    </table>
+  </div>
+  {% endif %}
+
+  {% if d.ledger %}
+  <div class="pad">
+    <div class="sub-h"><span>The balance on {{ d.ledger[0].po_number }}</span><a href="/pos?focus={{ d.ledger[0].po_number }}#{{ d.ledger[0].po_number }}" class="text-link" style="font-weight:500;font-size:13.5px">Check it in the PO book</a></div>
+    {% for ev in d.ledger %}
+    <div class="ledger-line">
+      <div class="lh"><b>Line {{ ev.line_no }}, {{ ev.description }}</b><span class="mono muted" style="font-size:12px">{{ ev.po_price|price }} per {{ ev.uom }}</span></div>
+      <div class="ledger-nums">
+        <div><b>{{ ev.ordered|num }}</b><span>ordered</span></div>
+        <div><b>{{ ev.received|num if ev.three_way else 'n/a' }}</b><span>{{ 'received' if ev.three_way else 'service line' }}</span></div>
+        <div><b>{{ ev.billed|num }}</b><span>billed{{ ', ' ~ (ev.pending|num) ~ ' pending' if ev.pending|float > 0 }}</span></div>
+        <div class="hl"><b>{{ ([ev.open|float, 0]|max)|num }}</b><span>open</span></div>
+        <div class="{{ 'bad' if (ev.over_qty|float > 0 or ev.ahead_qty|float > 0) else 'hl' }}"><b>{{ ev.claim|num }}</b><span>this invoice</span></div>
+      </div>
+      {% set over_lbl = ((ev.over_qty|num) ~ ' over, ' ~ (ev.over_net|money(cur))) if ev.over_qty|float > 0 else '' %}
+      {% set ahead_lbl = ((ev.ahead_qty|num) ~ ' not received yet') if ev.ahead_qty|float > 0 else '' %}
+      {{ m.lbar(ev.ordered, ev.received if ev.three_way else none, ev.billed, ev.pending, ev.claim, ev.three_way, over_lbl, ahead_lbl, true, ev.claim|num, ev.uom, 'fits' if D == 'PAY' else '') }}
+      {% if ev.claims or ev.receipts %}
+      <div class="trail">
+        {% for c in ev.claims if not c.excluded %}<div class="trail-row"><span class="tag {{ 'quiet' if c.status == 'posted' else 'hold' }}">{{ 'billed' if c.status == 'posted' else 'pending' }}</span>{% if c.run_id %}<a href="/runs/{{ c.run_id }}">{{ c.number }}</a>{% else %}<span>{{ c.number }}</span>{% endif %}<span class="muted-2">{{ c.invoice_date|date }}</span><span class="q">{{ c.qty|num }} at {{ c.unit_price|price }}</span></div>{% endfor %}
+        {% for rc in ev.receipts %}<div class="trail-row"><span class="tag pay">received</span><span>{{ rc.slip }}</span><span class="muted-2">{{ rc.date|date }}</span><span class="q">+{{ rc.qty|num }}</span></div>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div style="margin-top:14px">{{ m.legend(true, true) }}</div>
+  </div>
+  {% endif %}
+
+  {% set exp = d.explanation or {} %}
+  <div class="pad">
+    <div class="sub-h"><span>Next step</span>{% if exp.method %}<span class="label">{{ 'Drafted by the model' if exp.method == 'ai' else 'Drafted from a template' }}</span>{% endif %}</div>
+    <div class="action-card">
+      <p class="who-line"><b>{{ d.next_action.owner_label }}</b>: {{ d.next_action.action }}{{ '' if d.next_action.action.endswith('.') else '.' }}</p>
+      {% if exp.body %}
+      <div class="draft">
+        <div class="subj"><span>{{ exp.subject }}</span><button class="btn btn-ghost btn-xs" data-copy="#draftBody" type="button">Copy</button></div>
+        <div class="bodytxt" id="draftBody">{{ exp.body }}</div>
+        <div class="dfoot">{% if not (exp.guard or {}).offending %}Every figure in this message appears in the decision record.{% else %}A figure in the model's draft was not in the decision record, so the template was used.{% endif %}</div>
+      </div>
+      {% endif %}
+
+      {% if live and read_failed %}
+      <div class="actions-row">
+        <form method="post" action="/runs/{{ run.id }}/retry"><button class="btn btn-dark btn-sm">Read it again</button></form>
+        <button class="btn btn-ret btn-sm" data-open="returnModal">Return to vendor</button>
+      </div>
+      <p class="muted" style="font-size:13px;margin:10px 0 0">Reading again starts a new run of the same file{{ ' with the model' if reader == 'claude' else '. Set ANTHROPIC_API_KEY first: without it scans cannot be read' }}. This hold is closed when the new run starts.</p>
+      {% elif live %}
+      <div class="actions-row">
+        {% if 'QTY_AHEAD_OF_RECEIPT' in codes %}
+          {% set r0 = (d.reasons|selectattr('code','equalto','QTY_AHEAD_OF_RECEIPT')|first).evidence %}
+          <button class="btn btn-dark btn-sm" data-receipt data-po="{{ r0.po }}" data-line="{{ r0.line_no }}" data-qty="{{ r0.ahead_qty|num }}">Log the delivery and re-evaluate</button>
+        {% endif %}
+        {% if 'QTY_OVER_ORDERED' in codes or 'PRICE_OVER_TOLERANCE' in codes or 'PRICE_DRIFT' in codes %}
+          {% set ro = (d.reasons|selectattr('code','in',['QTY_OVER_ORDERED','PRICE_OVER_TOLERANCE','PRICE_DRIFT'])|first).evidence %}
+          {% set cq = ro.open if ro.open is defined else (ro.qty if ro.qty is defined else '') %}
+          {% set first_line = (d.mapping or [{}])[0] %}
+          <a class="btn btn-dark btn-sm" href="/compose?vendor={{ (d.vendor or {}).id }}&po={{ ro.po }}&line={{ ro.line_no }}&qty={{ cq|num if cq != '' else '' }}{% if ro.po_price is defined %}&price={{ ro.po_price }}{% endif %}&number={{ (d.invoice or {}).number|urlencode }}&date={{ (d.invoice or {}).date or '' }}&replaces={{ (d.invoice or {}).number|urlencode }}&orig_qty={{ first_line.qty|default('')|replace(',', '') }}&orig_price={{ first_line.unit_price|default('')|replace(',', '') }}&orig_total={{ (d.invoice or {}).total or '' }}&show_po=1" title="A corrected invoice with the same number replaces this one">Send a corrected invoice</a>
+        {% endif %}
+        {% if not ('LINE_UNMATCHED' in codes and d.reasons[0].evidence.bundle_suggested) %}
+        <form method="post" action="/runs/{{ run.id }}/reevaluate" data-actor-form><input type="hidden" name="actor" data-actor><button class="btn btn-ghost btn-sm" title="Runs stages 3 to 11 again on the stored read, against today's data. No new model call.">Re-evaluate</button></form>
+        {% endif %}
+        {% if v.can_release %}<button class="btn btn-ghost btn-sm" data-open="releaseModal">Release</button>{% endif %}
+        <button class="btn btn-ret btn-sm" data-open="returnModal">Return to vendor</button>
+      </div>
+      {% if not v.can_release and v.release_block %}<p class="muted" style="font-size:13px;margin:10px 0 0">{{ v.release_block }}</p>{% endif %}
+
+      {% for r in d.reasons if r.code == 'LINE_UNMATCHED' and r.evidence.bundle_suggested %}
+      <form method="post" action="/runs/{{ run.id }}/confirm" class="form-card" style="margin-top:14px;padding:16px" data-actor-form>
+        <div class="sub-h" style="margin-bottom:6px"><span>Confirm the allocation</span></div>
+        <p class="muted" style="font-size:13.5px;margin:0 0 12px">Only the buyer can say this charge is for the goods on {{ r.evidence.bundle_suggested.po }}. Confirming posts the allocation above, with your name on it.</p>
+        <input type="hidden" name="f:bundle" value="{{ r.evidence.bundle_suggested.po }}"><input type="hidden" name="actor" data-actor>
+        <button class="btn btn-dark btn-sm">Confirm and re-evaluate</button>
+      </form>
+      {% endfor %}
+
+      {% if 'CONFIRM_VALUE' in codes and d.fields %}
+      {% set cr = (d.reasons|selectattr('code','equalto','CONFIRM_VALUE')|first).evidence %}
+      {% if cr.fields and cr.fields[0] != 'document' %}
+      <form method="post" action="/runs/{{ run.id }}/confirm" class="form-card" style="margin-top:14px;padding:16px" data-actor-form>
+        <div class="sub-h" style="margin-bottom:10px"><span>Type the value printed on the document</span></div>
+        {% for p in cr.fields %}{% set f = d.fields.get(p) %}{% if f %}
+        <div class="field" style="margin-bottom:10px"><label>{{ f.label }}{% if f.alt %}: the first read says “{{ f.value }}”, the second says “{{ f.alt }}”{% endif %}</label>
+          <input class="input sm" name="f:{{ p }}" value="{{ f.value }}" data-hl="{{ p }}"></div>
+        {% endif %}{% endfor %}
+        <input type="hidden" name="actor" data-actor>
+        <button class="btn btn-dark btn-sm">Confirm and re-evaluate</button>
+      </form>
+      {% endif %}{% endif %}
+
+      {% if 'PO_UNRESOLVED' in codes %}
+      {% set cands = (d.po_resolution or {}).candidates or [] %}
+      {% if cands %}
+      <form method="post" action="/runs/{{ run.id }}/confirm" class="form-card" style="margin-top:14px;padding:16px" data-actor-form>
+        <div class="sub-h" style="margin-bottom:10px"><span>Pick the PO</span></div>
+        <select class="input sm" name="f:po_number" required>
+          {% for c in cands %}<option value="{{ c.po }}">{{ c.po }}: {{ 'fits' if c.fits else 'does not fit (' ~ c.reasons|join('; ') ~ ')' }}</option>{% endfor %}
+        </select>
+        <input type="hidden" name="actor" data-actor>
+        <button class="btn btn-dark btn-sm" style="margin-top:10px">Use this PO and re-evaluate</button>
+      </form>
+      {% endif %}{% endif %}
+
+      {% if 'LINE_UNMATCHED' in codes and d.po and d.po.lines %}
+      {% set lr = (d.reasons|selectattr('code','equalto','LINE_UNMATCHED')|first).evidence %}
+      {% if lr.unmatched and not lr.bundle_suggested %}
+      <form method="post" action="/runs/{{ run.id }}/confirm" class="form-card" style="margin-top:14px;padding:16px" data-actor-form>
+        <div class="sub-h" style="margin-bottom:10px"><span>Match the line to {{ d.po.po_number }}</span></div>
+        {% for i in lr.unmatched %}
+        <div class="field" style="margin-bottom:10px"><label>Invoice line {{ i + 1 }}: {{ (d.mapping|selectattr('invoice_line','equalto',i)|first or {}).description }}</label>
+          <select class="input sm" name="f:map[{{ i }}]">{% for pl in d.po.lines %}<option value="{{ pl.line_no }}">Line {{ pl.line_no }}, {{ pl.description }}, {{ pl.unit_price|price }}</option>{% endfor %}</select></div>
+        {% endfor %}
+        <input type="hidden" name="actor" data-actor>
+        <button class="btn btn-dark btn-sm">Match and re-evaluate</button>
+      </form>
+      {% endif %}{% endif %}
+
+      {% if 'VENDOR_MISMATCH' in codes %}
+      <form method="post" action="/runs/{{ run.id }}/confirm" class="form-card" style="margin-top:14px;padding:16px" data-actor-form>
+        <div class="sub-h" style="margin-bottom:10px"><span>Confirm the vendor</span></div>
+        <select class="input sm" name="f:vendor_id">{% for vd in vendors %}<option value="{{ vd.id }}">{{ vd.name }}{{ ' (' ~ vd.status ~ ')' if vd.status != 'approved' }}</option>{% endfor %}</select>
+        <p class="muted" style="font-size:13px;margin:8px 0 0">Fraudulent invoices often use a name close to a real vendor's. Confirm only against the vendor master.</p>
+        <input type="hidden" name="actor" data-actor>
+        <button class="btn btn-dark btn-sm" style="margin-top:10px">Confirm and re-evaluate</button>
+      </form>
+      {% endif %}
+      {% elif inv.status == 'on_hold' and not v.is_latest %}
+      <p class="muted" style="font-size:13.5px;margin:14px 0 0">A newer evaluation of this invoice exists. Act on that run.</p>
+      {% elif D == 'RETURN' and ('DOC_INCONSISTENT' in codes or 'MISSING_FIELD' in codes) and v.current_epoch %}
+      <div class="actions-row"><a class="btn btn-dark btn-sm" href="/compose?vendor={{ (d.vendor or {}).id }}&po={{ (d.invoice or {}).po_number }}&number={{ (d.invoice or {}).number|urlencode }}&date={{ (d.invoice or {}).date or '' }}&show_po=1">Send a corrected invoice</a></div>
+      {% elif D == 'RETURN' and 'DUPLICATE' in codes %}
+      {% set o = (d.reasons|selectattr('code','equalto','DUPLICATE')|first).evidence.original %}
+      {% if o and o.run_id %}<div class="actions-row"><a class="btn btn-ghost btn-sm" href="/runs/{{ o.run_id }}">Open the original, {{ o.number }}</a></div>{% endif %}
+      {% endif %}
+    </div>
+  </div>
+
+  <details class="fold" open>
+    <summary>Checks: {{ d.checks|selectattr('result','equalto','pass')|list|length }} of {{ d.checks|length }} pass</summary>
+    <div class="in">
+      <table class="checks">
+        {% for c in d.checks %}
+        <tr {% if c.fields %}data-fields="{{ c.fields|join(' ') }}"{% endif %} data-res="{{ c.result }}">
+          <td class="ic">{{ m.res_icon(c.result) }}</td>
+          <td class="lbl">{{ c.label }}{% if c.note %}<br><span class="muted-2" style="font-size:12.5px">{{ c.note }}</span>{% endif %}</td>
+          <td class="v">{{ c.invoice }}<small>{{ c.po }}{{ ', ' ~ c.limit if c.limit }}</small></td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </details>
+
+  {% if d.po_resolution and d.po_resolution.candidates %}
+  <details class="fold" {{ 'open' if (d.po_resolution.basis == 'inferred' or 'PO_UNRESOLVED' in codes) }}>
+    <summary>How the PO was found: {{ d.po_resolution.candidates|length }} candidates</summary>
+    <div class="in">
+      <p class="muted" style="font-size:13.5px;margin:0 0 8px">{{ d.po_resolution.reason|sentence }}.</p>
+      {% for c in d.po_resolution.candidates %}
+      <div class="cand"><span class="po">{{ c.po }}</span><span>{% if c.fits %}<span class="tag pay">fits</span>{% else %}<span class="tag ret">ruled out</span>{% endif %}
+        {% if c.reasons %}<ul style="margin-top:6px">{% for rr in c.reasons %}<li>{{ rr }}</li>{% endfor %}</ul>{% elif c.mapped %}<ul style="margin-top:6px">{% for mm in c.mapped %}<li>{{ mm }}</li>{% endfor %}</ul>{% endif %}</span></div>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+
+  {% if d.mapping %}
+  <details class="fold">
+    <summary>How the lines were matched</summary>
+    <div class="in">
+      <table class="mini"><tr><th>Invoice line</th><th>PO line</th><th>Matched by</th></tr>
+      {% for mp in d.mapping %}<tr data-fields="lines[{{ mp.invoice_line }}].amount"><td>{{ mp.description }}<br><span class="muted-2">{{ mp.qty }} at {{ mp.unit_price }}</span></td><td>{{ ('line ' ~ mp.po_line_no ~ ', ' ~ mp.po_description) if mp.po_line_no else 'none' }}</td><td>{{ mp.basis }}{{ ', ' ~ mp.note if mp.note }}</td></tr>{% endfor %}
+      </table>
+    </div>
+  </details>
+  {% endif %}
+
+  {% if v.actions or v.holds %}
+  <details class="fold">
+    <summary>Audit trail</summary>
+    <div class="in"><ul class="audit">
+      {% for h in v.holds %}<li>{{ h.code|code_label }} for the {{ h.owner if h.owner != 'ap' else 'AP team' }}, {{ h.status.replace('reevaluated', 're-evaluated') }}, {{ h.created_at.strftime('%d %b %H:%M:%S') }}{% if h.released_by %}, by {{ h.released_by }}{% endif %}{% if h.release_note %}: “{{ h.release_note }}”{% endif %}</li>{% endfor %}
+      {% for a in v.actions %}<li>{{ a.actor }}: {{ a.kind }}, {{ a.at.strftime('%d %b %H:%M:%S') }}{% if a.note %}, {{ a.note }}{% endif %}</li>{% endfor %}
+    </ul></div>
+  </details>
+  {% endif %}
+
+  <details class="fold">
+    <summary>Decision record (JSON)</summary>
+    <div class="in"><pre class="json" data-json>{{ d|tojson_safe }}</pre></div>
+  </details>
+</div>

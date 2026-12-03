@@ -1,0 +1,313 @@
+[
+  {
+    "id": "happy",
+    "label": "Happy path",
+    "scan": false,
+    "title": "Northgate Packaging NP-8831",
+    "pill": "Northgate Packaging",
+    "accent": "#0f766e",
+    "rest": "bills two lines, one priced 0.38% over the PO. Inside tolerance, and fully received.",
+    "line": "Two lines, one priced 0.38% over the PO. Inside tolerance, fully received.",
+    "expect": "PAY",
+    "expect_text": "Expect: approved, $2,218.69 due 10 Dec",
+    "number": "NP-8831",
+    "vendor": "Northgate Packaging",
+    "text_file": "NP-8831.pdf",
+    "scan_file": null,
+    "truth": {
+      "doc_type": "invoice",
+      "vendor_name": "Northgate Packaging",
+      "vendor_tax_id": "27-8830144",
+      "invoice_number": "NP-8831",
+      "invoice_date_printed": "10 Nov 2026",
+      "invoice_date_iso": "2026-11-10",
+      "date_is_ambiguous": false,
+      "po_reference": "PO-4502",
+      "other_references": [],
+      "currency": "USD",
+      "lines": [
+        {
+          "description": "Carton bundle 24x18x12 (25)",
+          "item_code": "NG-CB2418",
+          "quantity": "80",
+          "unit": "BDL",
+          "unit_price": "18.57",
+          "amount": "1,485.60"
+        },
+        {
+          "description": "Stretch film 18\" x 1500'",
+          "item_code": "NG-SF18",
+          "quantity": "60",
+          "unit": "RL",
+          "unit_price": "9.40",
+          "amount": "564.00"
+        }
+      ],
+      "subtotal": "2,049.60",
+      "tax_rate": "8.25%",
+      "tax_amount": "169.09",
+      "freight": "",
+      "total": "$2,218.69",
+      "tax_treatment": "separate",
+      "payment_terms": "Net 30",
+      "stamps_or_notes": [],
+      "illegible_fields": []
+    }
+  },
+  {
+    "id": "edge1",
+    "label": "Edge 1: the third instalment",
+    "scan": false,
+    "title": "Brightline Fasteners BF-20452",
+    "pill": "Brightline Fasteners",
+    "accent": "#2563eb",
+    "rest": "quotes the right PO at the right price. But 800 of 1,000 boxes are billed, and it claims 250.",
+    "line": "Right price, right PO. But 800 of 1,000 boxes are already billed and it claims 250.",
+    "expect": "HOLD",
+    "expect_text": "Expect: held, 50 boxes over ($210.00)",
+    "number": "BF-20452",
+    "vendor": "Brightline Fasteners",
+    "text_file": "BF-20452.pdf",
+    "scan_file": null,
+    "truth": {
+      "doc_type": "invoice",
+      "vendor_name": "Brightline Fasteners",
+      "vendor_tax_id": "31-4471902",
+      "invoice_number": "BF-20452",
+      "invoice_date_printed": "Nov 13, 2026",
+      "invoice_date_iso": "2026-11-13",
+      "date_is_ambiguous": false,
+      "po_reference": "PO-4471",
+      "other_references": [],
+      "currency": "USD",
+      "lines": [
+        {
+          "description": "HEX BOLT M8X40 ZP (100)",
+          "item_code": "BF-M840Z",
+          "quantity": "250",
+          "unit": "BX",
+          "unit_price": "$4.20",
+          "amount": "$1,050.00"
+        }
+      ],
+      "subtotal": "$1,050.00",
+      "tax_rate": "8.25%",
+      "tax_amount": "$86.63",
+      "freight": "",
+      "total": "$1,136.63",
+      "tax_treatment": "separate",
+      "payment_terms": "Net 30",
+      "stamps_or_notes": [],
+      "illegible_fields": []
+    }
+  },
+  {
+    "id": "edge2a",
+    "label": "Edge 2a: the second delivery",
+    "scan": false,
+    "title": "Calder Hydraulic CH-10112",
+    "pill": "Calder Hydraulic",
+    "accent": "#b45309",
+    "rest": "sends CH-10112 for exactly the amount of CH-10058, which is already approved. A duplicate, or the second delivery?",
+    "line": "Same amount as CH-10058, already approved. Is it a duplicate or the second delivery?",
+    "expect": "PAY",
+    "expect_text": "Expect: approved, it covers the 10 Nov delivery",
+    "number": "CH-10112",
+    "vendor": "Calder Hydraulic Supply",
+    "text_file": "CH-10112.pdf",
+    "scan_file": null,
+    "truth": {
+      "doc_type": "invoice",
+      "vendor_name": "CALDER HYDRAULIC SUPPLY",
+      "vendor_tax_id": "36-1005821",
+      "invoice_number": "CH-10112",
+      "invoice_date_printed": "2026-11-11",
+      "invoice_date_iso": "2026-11-11",
+      "date_is_ambiguous": false,
+      "po_reference": "PO-4388",
+      "other_references": [],
+      "currency": "USD",
+      "lines": [
+        {
+          "description": "HOSE ASSY 1/2\" X 36\" JIC FEM",
+          "item_code": "CH-1236J",
+          "quantity": "150",
+          "unit": "EA",
+          "unit_price": "31.000",
+          "amount": "4650.00"
+        }
+      ],
+      "subtotal": "4650.00",
+      "tax_rate": "8.25%",
+      "tax_amount": "383.63",
+      "freight": "",
+      "total": "USD 5,033.63",
+      "tax_treatment": "separate",
+      "payment_terms": "NET 30",
+      "stamps_or_notes": [],
+      "illegible_fields": []
+    }
+  },
+  {
+    "id": "edge2b",
+    "label": "Edge 2b: the re-send",
+    "scan": true,
+    "title": "Calder Hydraulic 10058",
+    "pill": "Calder Hydraulic",
+    "accent": "#b45309",
+    "rest": "re-sends “10058” as a scan stamped SECOND NOTICE, with the prefix dropped from the number.",
+    "line": "A scanned re-send stamped SECOND NOTICE, with the number printed without its prefix.",
+    "expect": "RETURN",
+    "expect_text": "Expect: returned as a duplicate of CH-10058",
+    "number": "10058",
+    "vendor": "Calder Hydraulic Supply",
+    "text_file": "CH-10058-notice-text.pdf",
+    "scan_file": "CH-10058-notice-scan.pdf",
+    "truth": {
+      "doc_type": "invoice",
+      "vendor_name": "Calder Hydraulic Supply",
+      "vendor_tax_id": "36-1005821",
+      "invoice_number": "10058",
+      "invoice_date_printed": "21 Oct 2026",
+      "invoice_date_iso": "2026-10-21",
+      "date_is_ambiguous": false,
+      "po_reference": "PO-4388",
+      "other_references": [],
+      "currency": "USD",
+      "lines": [
+        {
+          "description": "Hose assy 1/2\" x 36\" JIC fem",
+          "item_code": "CH-1236J",
+          "quantity": "150",
+          "unit": "EA",
+          "unit_price": "31.00",
+          "amount": "4,650.00"
+        }
+      ],
+      "subtotal": "4,650.00",
+      "tax_rate": "8.25%",
+      "tax_amount": "383.63",
+      "freight": "",
+      "total": "$5,033.63",
+      "tax_treatment": "separate",
+      "payment_terms": "Net 30",
+      "stamps_or_notes": [
+        "SECOND NOTICE",
+        "Our records show this invoice is unpaid. Please remit at your earliest convenience."
+      ],
+      "illegible_fields": []
+    }
+  },
+  {
+    "id": "edge3",
+    "label": "Edge 3: no PO number",
+    "scan": false,
+    "title": "Tessmer Industrial TI-55870",
+    "pill": "Tessmer Industrial",
+    "accent": "#7c3aed",
+    "rest": "quotes no PO at all. Three Tessmer POs are open, and exactly one of them can absorb it.",
+    "line": "No PO quoted. Three open Tessmer POs. Exactly one of them can absorb it.",
+    "expect": "PAY",
+    "expect_text": "Expect: approved against PO-4495",
+    "number": "TI-55870",
+    "vendor": "Tessmer Industrial Supply",
+    "text_file": "TI-55870.pdf",
+    "scan_file": null,
+    "truth": {
+      "doc_type": "invoice",
+      "vendor_name": "Tessmer Industrial Supply",
+      "vendor_tax_id": "38-5587013",
+      "invoice_number": "TI-55870",
+      "invoice_date_printed": "Nov 6, 2026",
+      "invoice_date_iso": "2026-11-06",
+      "date_is_ambiguous": false,
+      "po_reference": "",
+      "other_references": [
+        "Delivered 5 Nov 2026"
+      ],
+      "currency": "USD",
+      "lines": [
+        {
+          "description": "Nitrile exam gloves L 100/bx",
+          "item_code": "TS-GL-L",
+          "quantity": "60",
+          "unit": "BX",
+          "unit_price": "$12.90",
+          "amount": "$774.00"
+        },
+        {
+          "description": "Safety glasses clear AF",
+          "item_code": "TS-SG-CAF",
+          "quantity": "100",
+          "unit": "EA",
+          "unit_price": "$3.15",
+          "amount": "$315.00"
+        }
+      ],
+      "subtotal": "$1,089.00",
+      "tax_rate": "8.25%",
+      "tax_amount": "$89.84",
+      "freight": "",
+      "total": "$1,178.84",
+      "tax_treatment": "separate",
+      "payment_terms": "Net 30",
+      "stamps_or_notes": [],
+      "illegible_fields": []
+    }
+  },
+  {
+    "id": "edge4",
+    "label": "Edge 4: the lines do not add up",
+    "scan": true,
+    "title": "Orrin Tool & Die OTD-90231",
+    "pill": "Orrin Tool & Die",
+    "accent": "#374151",
+    "rest": "scans an invoice whose lines add to $1,776.00 under a printed subtotal of $1,767.00.",
+    "line": "A scanned invoice whose lines add to $1,776.00 under a printed subtotal of $1,767.00.",
+    "expect": "RETURN",
+    "expect_text": "Expect: returned, the totals are $9.00 apart",
+    "number": "OTD-90231",
+    "vendor": "Orrin Tool & Die",
+    "text_file": "OTD-90231-text.pdf",
+    "scan_file": "OTD-90231-scan.pdf",
+    "truth": {
+      "doc_type": "invoice",
+      "vendor_name": "ORRIN TOOL & DIE",
+      "vendor_tax_id": "34-7718250",
+      "invoice_number": "OTD-90231",
+      "invoice_date_printed": "2026-11-02",
+      "invoice_date_iso": "2026-11-02",
+      "date_is_ambiguous": false,
+      "po_reference": "PO-4479",
+      "other_references": [],
+      "currency": "USD",
+      "lines": [
+        {
+          "description": "CARBIDE END MILL 1/2 4FL",
+          "item_code": "OT-EM-0504",
+          "quantity": "24",
+          "unit": "EA",
+          "unit_price": "38.500",
+          "amount": "924.00"
+        },
+        {
+          "description": "KEYLESS DRILL CHUCK 1/2 JT33",
+          "item_code": "OT-KC-12",
+          "quantity": "6",
+          "unit": "EA",
+          "unit_price": "142.000",
+          "amount": "852.00"
+        }
+      ],
+      "subtotal": "1767.00",
+      "tax_rate": "8.25%",
+      "tax_amount": "145.78",
+      "freight": "",
+      "total": "USD 1,912.78",
+      "tax_treatment": "separate",
+      "payment_terms": "NET 45",
+      "stamps_or_notes": [],
+      "illegible_fields": []
+    }
+  }
+]

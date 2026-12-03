@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+!.env.example
+.git/
+data/claimcheck.db*
+eval/packs/
+eval/results/*.json
+!eval/results/latest.json
+eval/results/*_console.txt
+eval/foreign/
+.venv/

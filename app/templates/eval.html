@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m %}
+{% block title %}Evaluation{% endblock %}
+{% block description %}Measured accuracy on invoices the system was not built against, with false approvals and false returns reported separately.{% endblock %}
+{% block main %}
+<div class="wrap" style="padding-bottom:80px">
+  <div class="page-head">
+    <div class="crumbs"><a href="/">Claimcheck</a><span>/</span><span>Evaluation</span></div>
+    <div class="row">
+      <div><h1 class="h-title">Evaluation</h1>
+        <p>Generated invoices across scenario families, each as a text PDF and as a scan. The right answer for every case is known in advance, because the generator writes it (for example, "claim the open quantity plus 3"). The evaluation code shares nothing with the app, and results are published as measured, misses included. The held-out pack uses its own layout and random seed, and is run once against the deployed app.</p></div>
+    </div>
+  </div>
+  {% if report %}
+  {% set s = report.summary %}
+  {% if report.pack != 'sealed' %}<div class="banner-run" style="margin-bottom:16px"><span>These are the <b>development pack</b> results. The pack was used while Claimcheck was built, so treat them as a regression check, not a held-out score. {{ report.note or '' }} The held-out pack has not been run yet.</span></div>{% endif %}
+  {% if s.complete is defined and not s.complete %}<div class="banner-run warn" style="margin-bottom:16px"><span>{{ s.errors }} {{ 'case' if s.errors == 1 else 'cases' }} did not finish, so this run is incomplete and is not a result.</span></div>{% endif %}
+  <div class="counters">
+    <div class="counter"><span class="lab">Correct decisions</span><span class="val">{{ '%.0f'|format(s.accuracy * 100) }}%</span><span class="sub">{{ s.correct }} of {{ s.total }} cases</span></div>
+    <div class="counter"><span class="lab">False approvals</span><span class="val" style="color:{{ 'var(--pay)' if s.false_approvals == 0 else 'var(--ret)' }}">{{ s.false_approvals }}</span><span class="sub">approved when it should not have been. The bar is zero.</span></div>
+    <div class="counter"><span class="lab">False returns</span><span class="val">{{ s.false_returns if s.false_returns is defined else '—' }}</span><span class="sub">sent back when it should not have been</span></div>
+    <div class="counter"><span class="lab">Unnecessary holds</span><span class="val">{{ s.unnecessary_holds }}</span><span class="sub">held when it should have been approved</span></div>
+    <div class="counter"><span class="lab">Median time, cost</span><span class="val">{{ (s.median_ms|dur) if s.median_ms else '—' }}</span><span class="sub">${{ '%.2f'|format(s.cost_usd or 0) }} in API usage for the whole pack</span></div>
+  </div>
+  <p class="muted" style="font-size:13px;margin:14px 0 26px">Pack “{{ report.pack }}”, run against {{ report.target }} with the {{ 'model' if report.reader == 'claude' else 'local' }} reader, finished {{ report.finished_at[:10]|date }} at {{ report.finished_at[11:16] }} UTC.{% for f, v in (s.by_form or {}).items() %} {{ f|capitalize }} PDFs: {{ v.correct }} of {{ v.total }} correct.{% endfor %}</p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Case</th><th>Family</th><th>Form</th><th>Expected</th><th>Got</th><th>Result</th><th class="r">Time</th></tr></thead>
+      <tbody>
+      {% for c in report.cases %}
+      <tr {% if c.run_id %}class="click" onclick="location.href='/runs/{{ c.run_id }}'"{% endif %}>
+        <td class="mono">{{ c.id }}</td><td>{{ c.family.replace('_', ' ') }}</td><td>{{ c.form }}</td>
+        <td>{{ m.disp_chip(c.expected) }} <span class="muted" style="font-size:12.5px">{{ c.expected_code|code_label if c.expected_code else '' }}</span></td>
+        <td>{{ m.disp_chip(c.got) }} <span class="muted" style="font-size:12.5px">{{ c.got_code|code_label if c.got_code else '' }}</span></td>
+        <td>{% if c.ok %}<span class="tag pay">right</span>{% elif c.false_approval %}<span class="tag ret">false approval</span>{% elif c.false_return %}<span class="tag ret">false return</span>{% elif c.safe_miss %}<span class="tag hold">held instead</span>{% else %}<span class="tag ret">wrong</span>{% endif %}</td>
+        <td class="r mono">{{ c.duration_ms|dur if c.duration_ms else '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <h3 style="font:500 24px/1.2 var(--sans);letter-spacing:-.03em;color:var(--ink);margin:0 0 10px">No results published yet</h3>
+    <p style="max-width:62ch;margin:0 auto 18px">The held-out pack is run once against the deployed app with the model reading, and its numbers are published here as measured. Until then this page stays empty rather than showing an estimate.</p>
+    <pre class="json" style="text-align:left;max-width:640px;margin:0 auto">python -m eval.make_pack --pack sealed
+python -m eval.run_eval --pack sealed --url https://your-app.example --token $CLAIMCHECK_ADMIN_TOKEN --publish</pre>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ code }}{% endblock %}
+{% block main %}
+<div class="wrap" style="padding:90px 0 120px;text-align:center">
+  <span class="eyebrow">Error {{ code }}</span>
+  <h1 class="h-title" style="margin:16px auto 12px;max-width:20ch">{{ message }}</h1>
+  <div class="actions-row" style="justify-content:center"><a href="/" class="btn btn-dark">Back to Claimcheck</a><a href="/dashboard" class="btn btn-ghost">Dashboard</a></div>
+</div>
+{% endblock %}

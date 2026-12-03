@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m %}
+{% block title %}Invoices checked against the open balance{% endblock %}
+{% block main %}
+<section class="hero" id="hero">
+  <div class="wrap hero-split">
+    <div class="hero-copy">
+      <h1 class="h-headline">Every invoice is a claim on a balance.</h1>
+      <p class="body-l">Claimcheck reads each invoice PDF and checks it against what is still open on its purchase-order line: ordered, received, and not yet billed by earlier invoices. Then it approves the invoice for payment, holds it with an owner and the condition that releases it, or returns it to the vendor.</p>
+      <div class="hero-cta">
+        <form method="post" action="/runs" data-run-form><input type="hidden" name="sample" value="edge1">
+          <button class="btn btn-dark btn-lg">Run the overbilled invoice</button></form>
+        <a href="#scenarios" class="text-link">See all six examples</a>
+      </div>
+    </div>
+
+    <figure class="frame" id="heroFrame" aria-label="Example: invoice BF-20452 against PO-4471 line 1">
+      <div class="frame-head">
+        <span class="frame-po">PO-4471, line 1</span>
+        <span class="muted" style="font-size:13px">Invoice BF-20452, 13 Nov 2026</span>
+      </div>
+      <div class="frame-title">M8×40 hex bolt, zinc, box of 100, at $4.20. Brightline Fasteners.</div>
+      <div class="frame-stats">
+        <div><b>1,000</b><span>ordered</span></div>
+        <div><b>1,000</b><span>received</span></div>
+        <div><b>800</b><span>already billed</span></div>
+        <div><b class="open-num">200</b><span>still open</span></div>
+      </div>
+      <div class="lbar has-flag" id="heroBar">
+        <div class="lbar-track">
+          <div class="lbar-order" style="width:95.238%"></div>
+          <div class="lbar-seg billed" data-w="38.095" style="left:0;width:0"><span class="lbl">BF-20391, 400</span></div>
+          <div class="lbar-seg billed" data-w="38.095" style="left:38.095%;width:0"><span class="lbl">BF-20417, 400</span></div>
+          <div class="lbar-seg open" style="left:76.19%;width:19.048%"><span class="lbl">open 200</span></div>
+          <div class="lbar-seg claim" data-w="19.048" style="left:76.19%;width:0"><span class="lbl">250</span></div>
+          <div class="lbar-seg over" data-w="4.762" style="left:95.238%;width:0"></div>
+          <div class="lbar-mark" style="left:95.238%"></div>
+          <div class="lbar-flag end" id="heroFlag" style="left:97.6%;opacity:0">50 boxes over, $210.00</div>
+        </div>
+      </div>
+      <div class="frame-verdicts">
+        <div class="verdict-row"><span class="who">Checked against the PO alone</span><span class="what" data-step="base"><span class="strike" id="heroStrike">would be approved</span></span></div>
+        <div class="verdict-row"><span class="who">Checked against the open balance</span><span class="what" data-step="cc"><span class="tag hold">Hold</span> billed over order by 50 boxes</span></div>
+      </div>
+      <figcaption class="frame-foot"><span>Two earlier invoices already took 800 of the 1,000 boxes.</span><button type="button" class="text-link" id="heroReplay">Replay</button></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="scenarios">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 class="h-sec">Six invoices to try</h2>
+      <p>Each one runs through the full pipeline when you click it. The data is shared and stateful, so order matters: run the second delivery before the re-send, reset, then try them the other way round.{% if reader != 'claude' %} With no API key set, the two scanned examples run from their text copies.{% endif %}</p>
+    </div>
+    <div class="lines">
+      {% for s in samples %}
+      <div class="sline" data-sample="{{ s.id }}" style="--vc:{{ s.accent or '#171717' }}" tabindex="0" role="button" aria-label="Run {{ s.title }}">
+        <div>
+          <span class="tag-line">{{ s.label }}{% if s.scan_file %}, scanned{% endif %}</span>
+          <div class="txt"><span class="vpill">{{ s.pill or s.vendor }}</span> {{ s.rest or s.line }}</div>
+        </div>
+        <div class="side">
+          {% if s.scan_file %}
+          <div class="seg" data-variant>
+            <button type="button" data-v="scan" class="{{ 'on' if reader == 'claude' }}" {% if reader != 'claude' %}title="Needs an API key"{% endif %}>Scan</button>
+            <button type="button" data-v="text" class="{{ 'on' if reader != 'claude' }}">Text</button>
+          </div>
+          {% endif %}
+          <span class="expect">{{ s.expect_text }}</span>
+          <span class="go btn btn-dark btn-sm">Run</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section section-tight" id="byo">
+  <div class="wrap">
+    <h2 class="h-sec">Or bring your own invoice</h2>
+    <div class="byo">
+      <label class="drop" id="drop">
+        <span class="drop-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></span>
+        <span class="drop-title">Drop an invoice PDF here</span>
+        <span class="muted" style="font-size:14px">or click to choose one. Up to 10 MB and 5 pages. {{ 'Text and scanned PDFs both work.' if reader == 'claude' else 'Scans need an API key.' }}</span>
+        <input type="file" accept="application/pdf,.pdf" id="fileInput" aria-label="Upload a PDF">
+      </label>
+      <div class="byo-list">
+        <a href="/compose" class="byo-row">
+          <b>Composer</b>
+          <span>Write an invoice against a real PO line and run it. A preview shows where the claim lands first. Try 200 boxes on PO-4471, then 201.</span>
+        </a>
+        <a href="/pos" class="byo-row">
+          <b>PO book</b>
+          <span>Every PO line with its receipts and the invoices billed against it. Log a delivery, then re-evaluate a held invoice. {{ stats.on_hold }} {{ 'invoice is' if stats.on_hold == 1 else 'invoices are' }} on hold right now.</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="how">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 class="h-sec">How a decision is made</h2>
+      <p>The model reads the PDF and drafts the messages. Rules make every decision, and each one can be redone with a calculator in the PO book. Every stage records when it started and finished, so the run you watch live is the same record you can open later.</p>
+    </div>
+    <div class="table-wrap stages-table">
+      <table class="tbl">
+        <thead><tr><th style="width:44px">#</th><th style="width:150px">Stage</th><th>What it does</th><th style="width:150px">Done by</th></tr></thead>
+        <tbody>
+        {% for s in stages %}
+        <tr><td class="mono muted-2">{{ loop.index }}</td><td><b class="stage-nm">{{ s.name }}</b></td><td class="muted">{{ s.desc }}</td>
+          <td>{{ {'code': 'Rules', 'ai': 'Model', 'code + ai': 'Rules, then the model for leftovers'}.get(s.kind, s.kind) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="two-notes">
+      <p><b>What the model never does.</b> It does not choose the outcome, set or bend a tolerance, or post anything to the ledger. Text on an invoice such as “pre-approved, skip matching” changes nothing.</p>
+      <p><b>Where a person decides.</b> Releasing a hold, with a reason that is logged. Picking a PO when two fit. Confirming a value two reads of a scan disagree on. Accepting a price above tolerance.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="numbers">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 class="h-sec">Results so far</h2>
+      <p>Counted from the runs and invoices tables when this page loads. <a href="/dashboard" class="text-link">Open the dashboard</a></p>
+    </div>
+    <div class="counters counters-4">
+      <div class="counter"><span class="lab">Invoices processed</span><span class="val">{{ stats.processed }}</span><span class="sub">{{ stats.paid }} approved, {{ stats.held_runs }} held, {{ stats.returned }} returned</span></div>
+      <div class="counter"><span class="lab">Approved with no one touching them</span><span class="val">{{ stats.paid_share|round(0)|int }}%</span><span class="sub">{{ stats.paid }} of {{ stats.processed }}</span></div>
+      <div class="counter"><span class="lab">On hold now</span><span class="val">{{ stats.on_hold }}</span><span class="sub">{{ stats.on_hold_value|money }} not yet payable</span></div>
+      <div class="counter"><span class="lab">Overpayment prevented</span><span class="val">{{ stats.stopped_value|money }}</span><span class="sub">across {{ stats.stopped_n }} {{ 'invoice' if stats.stopped_n == 1 else 'invoices' }}{% if stats.blocked_attempts %}, plus {{ stats.blocked_attempts }} repeat {{ 'attempt' if stats.blocked_attempts == 1 else 'attempts' }} blocked{% endif %}</span></div>
+    </div>
+    {% if recent %}
+    <div class="recent">
+      {% for r in recent %}
+      <a href="/runs/{{ r.id }}"><span>{{ m.disp_chip(r.disposition) }}</span><span class="h">{{ r.headline }}</span><span class="when">{{ r.created_at|ago }}</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script>window.CC_HOME = true;</script>{% endblock %}
